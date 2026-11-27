@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>回音鬼域 Echo Hollow</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui">
+  <div id="title" class="screen">
+    <div class="art" id="titleart"></div>
+    <h1>回音鬼域</h1>
+    <h2>ECHO HOLLOW</h2>
+    <p class="tag">在黑暗裡，你只聽得見自己的腳步——和別的東西。</p>
+    <button id="start">走進黑暗</button>
+    <button id="cont" class="ghost" hidden>繼續</button>
+    <p class="hint">戴上耳機。方向鍵／WASD 移動．Shift 屏息慢行．空白鍵 拍手．滑鼠點擊／E 丟石頭</p>
+  </div>
+  <div id="card" class="screen" hidden><div class="art" id="cardart"></div><h3 id="cardtitle"></h3><p id="cardtext"></p><p class="tapnext">（點擊或按任意鍵）</p></div>
+  <div id="hud" hidden><span id="lvl"></span><span id="keys"></span></div>
+  <div id="note" hidden></div>
+  <div id="touch" hidden>
+    <div id="stick"><div id="knob"></div></div>
+    <div id="btns"><button data-b="sneak">屏息</button><button data-b="clap">拍手</button><button data-b="throw">丟石</button></div>
+  </div>
+</div>
+<script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>
