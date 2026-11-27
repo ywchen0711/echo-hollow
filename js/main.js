@@ -4,13 +4,15 @@
 // A run is ten floors of random maze. Each floor hides keys; keys open the cages your friends are locked in, and the
 // exit. Every friend gets you past one kind of obstacle. Fifteen kinds of thing hunt you, each in its own way.
 // The world is simulated on a flat grid (world.js, echo.js) and shown in 3D (scene3d.js).
-import { ENDING } from './levels.js?v=3';
-import { generate, friendOrder, OBST } from './gen.js?v=3';
-import { World, T, SOLID } from './world.js?v=3';
-import { Echoes } from './echo.js?v=3';
-import { Audio } from './audio.js?v=3';
-import { Scene3D } from './scene3d.js?v=3';
-import { FRIENDS, MONSTERS } from './cast.js?v=3';
+import { ENDING } from './levels.js?v=4';
+import { generate, friendOrder, OBST } from './gen.js?v=4';
+import { World, T, SOLID } from './world.js?v=4';
+import { Echoes } from './echo.js?v=4';
+import { Audio } from './audio.js?v=4';
+import { Scene3D } from './scene3d.js?v=4';
+import { FRIENDS, MONSTERS } from './cast.js?v=4';
+import { L, LANG, setLang, applyStatic } from './i18n.js?v=4';
+const tr = (zh, en) => (LANG === 'en' ? en : zh);
 
 const $ = (id) => document.getElementById(id);
 const TOTAL = 10;
@@ -116,14 +118,15 @@ async function startLevel(i) {
   for (const m of world.monsters) for (let k = 0; k < (m.kind === 'P' ? 3 : 1); k++) things.push(spawn(m.kind, m.x + (k ? (k - 1.5) * 10 : 0), m.y));
   stones = []; echoes.r = []; echoes.marks = [];
   reveal = document.createElement('canvas'); reveal.width = Math.ceil(world.W / RS); reveal.height = Math.ceil(world.H / RS); rv = reveal.getContext('2d');
-  $('lvl').textContent = `第 ${i + 1} 層 ／ ${TOTAL}　${lv.name}`; hud();
+  hud();
   await view.build(world, reveal, floorImg, things, world.keys, { party: party.map((f) => FRIENDS[f]), cageFriend: lv.cage ? FRIENDS[lv.cage.friend] : null });
   loading = false;
   echoes.burst(P.x, P.y, 90, 1.2); audio.play('clap', P.x, P.y);
 }
 function hud() {
-  $('keys').textContent = `🗝 ${P.keys}　（本層 ${found}／${lv.keysN}）`;
-  $('party').textContent = party.map((f) => FRIENDS[f].name).join('・');
+  $('lvl').textContent = tr(`第 ${lvIndex + 1} 層 ／ ${TOTAL}　${L(lv.name)}`, `Floor ${lvIndex + 1} / ${TOTAL} · ${L(lv.name)}`);
+  $('keys').textContent = tr(`🗝 ${P.keys}　（本層 ${found}／${lv.keysN}）`, `🗝 ${P.keys}  (found ${found}/${lv.keysN})`);
+  $('party').textContent = party.map((f) => L(FRIENDS[f].name)).join(tr('・', ' · '));
 }
 
 // ---------------------------------------------------------------- noise: what the things hear
@@ -171,14 +174,14 @@ function bump(i) {
   const c = world.cells[i], x = (i % world.w + 0.5) * T, y = (Math.floor(i / world.w) + 0.5) * T;
   if (c === 13) {   // the cage
     const cost = lv.cage.cost, f = FRIENDS[lv.cage.friend];
-    if (P.keys < cost) return hint(`${f.name}被關在籠子裡。籠子上有 ${cost} 道鎖，你只有 ${P.keys} 把鑰匙。`);
+    if (P.keys < cost) return hint(tr(`${L(f.name)}被關在籠子裡。籠子上有 ${cost} 道鎖，你只有 ${P.keys} 把鑰匙。`, `${L(f.name)} is locked in the cage. It has ${cost} locks; you have ${P.keys} key${P.keys === 1 ? '' : 's'}.`));
     P.keys -= cost; world.open(i); view.freeFriend(i); party.push(lv.cage.friend);
     audio.play('door', x, y); audio.play('free', x, y); echoes.burst(x, y, 60, 1, 'gold'); hud();
-    showNote(`${f.name}自由了！${f.name}能${f.power}。`); return;
+    showNote(tr(`${L(f.name)}自由了！${L(f.name)}能${L(f.power)}。`, `${L(f.name)} is free! ${L(f.name)} can ${L(f.power)}.`)); return;
   }
   const tile = OBST[[7, 8, 9, 10, 11, 12].indexOf(c)]; if (!tile) return;
   const fi = FRIENDS.findIndex((f) => f.tile === tile), f = FRIENDS[fi];
-  if (!has(tile)) return hint(`${f.obstacle}擋住了去路。也許有人能幫你。`);
+  if (!has(tile)) return hint(tr(`${L(f.obstacle)}擋住了去路。也許有人能幫你。`, `${L(f.obstacle)} blocks the way. Perhaps someone could help.`));
   if (c >= 11 || P.busy > 0) return;   // chasms and deep water you simply cross, with them
   P.busy = 0.7; view.partyAct(party.indexOf(fi));
   setTimeout(() => {
@@ -188,7 +191,7 @@ function bump(i) {
     if (c === 8) { audio.play('burn', x, y); echoes.burst(x, y, 50, 1, 'gold'); noise(x, y, 5); }
     if (c === 9) { audio.play('clank', x, y); echoes.burst(x, y, 80, 1.2); noise(x, y, 8); }
     if (c === 10) { audio.play('chime', x, y); echoes.burst(x, y, 40, 0.9, 'gold'); }
-    showNote(`${f.name}${f.verb}。`);
+    showNote(tr(`${L(f.name)}${L(f.verb)}。`, `${L(f.name)} ${L(f.verb)}.`));
   }, 450);
 }
 
@@ -234,12 +237,12 @@ function update(dt) {
   audio.listener = { x: P.x, y: P.y };
   for (const k of world.keys) if (!k.got && Math.hypot(k.x - P.x, k.y - P.y) < 14) {
     k.got = true; P.keys++; found++; audio.play('key', P.x, P.y); echoes.burst(k.x, k.y, 40, 0.8, 'gold'); hud();
-    showNote(found === lv.keysN ? '這一層的鑰匙全找到了。' : `找到鑰匙（${found}／${lv.keysN}）`);
+    showNote(found === lv.keysN ? tr('這一層的鑰匙全找到了。', 'Every key on this floor found.') : tr(`找到鑰匙（${found}／${lv.keysN}）`, `A key (${found}/${lv.keysN})`));
   }
-  for (const n of world.notes) if (!n.seen && Math.hypot(n.x - P.x, n.y - P.y) < 16) { n.seen = true; showNote(n.text); audio.play('whisper', n.x, n.y); }
+  for (const n of world.notes) if (!n.seen && Math.hypot(n.x - P.x, n.y - P.y) < 16) { n.seen = true; showNote(L(n.text)); audio.play('whisper', n.x, n.y); }
   if (world.cell(P.x, P.y) === 3 && !P.dead) {
     if (P.keys >= lv.exitCost) return levelDone();
-    hint(`出口的門有 ${lv.exitCost} 道鎖。你有 ${P.keys} 把鑰匙。`);
+    hint(tr(`出口的門有 ${lv.exitCost} 道鎖。你有 ${P.keys} 把鑰匙。`, `The exit has ${lv.exitCost} locks. You have ${P.keys} key${P.keys === 1 ? '' : 's'}.`));
   }
   for (const s of stones) {
     const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt; s.t -= dt;
@@ -351,22 +354,23 @@ function thing(m, K, dt, dp) {
 
 function die(m) {
   P.dead = true; view.camShake = 0.8; flash = 1; audio.play('death', P.x, P.y); echoes.burst(P.x, P.y, 260, 2, 'red');
-  setTimeout(() => card('被聽見了', `${MONSTERS[m.kind].name}找到了你。\n\n這一層重新開始。`, () => startLevel(lvIndex), null), 1600);
+  setTimeout(() => card(tr('被聽見了', 'Heard'), tr(`${L(MONSTERS[m.kind].name)}找到了你。\n\n這一層重新開始。`, `It was the ${L(MONSTERS[m.kind].name)}.\n\nThis floor begins again.`), () => startLevel(lvIndex), null), 1600);
 }
 function levelDone() {
   mode = 'card'; audio.play('exit', P.x, P.y);
   const next = lvIndex + 1; run.floor = next; run.party = party.slice();
-  if (next >= TOTAL) { store.set(null); return card('', ENDING, () => showTitle(), null); }
+  if (next >= TOTAL) { store.set(null); return card('', L(ENDING), () => showTitle(), null); }
   store.set(run);
   setTimeout(() => floorCard(next), 700);
 }
 // the card before a floor: its mood, who is caged here, and the new things
 function floorCard(i) {
-  const f = floorAt(i), lines = [f.card];
-  if (f.cage) lines.push(`\n${FRIENDS[f.cage.friend].name}被關在這一層的某處。`);
-  if (f.intro.length) lines.push('\n新的東西：\n' + f.intro.map((k) => `${MONSTERS[k].name}——${MONSTERS[k].desc}`).join('\n'));
-  lines.push(`\n這一層有 ${f.keysN} 把鑰匙。` + (f.cage ? `籠子要 ${f.cage.cost} 把，` : '') + `出口要 ${f.exitCost} 把。`);
-  card(`第 ${i + 1} 層　${f.name}`, lines.join('\n'), () => startLevel(i), i);
+  const f = floorAt(i), lines = [L(f.card)];
+  if (f.cage) lines.push(tr(`\n${L(FRIENDS[f.cage.friend].name)}被關在這一層的某處。`, `\n${L(FRIENDS[f.cage.friend].name)} is locked up somewhere on this floor.`));
+  if (f.intro.length) lines.push(tr('\n新的東西：\n', '\nNew things:\n') + f.intro.map((k) => `${L(MONSTERS[k].name)}${tr('——', ' - ')}${L(MONSTERS[k].desc)}`).join('\n'));
+  lines.push(tr(`\n這一層有 ${f.keysN} 把鑰匙。` + (f.cage ? `籠子要 ${f.cage.cost} 把，` : '') + `出口要 ${f.exitCost} 把。`,
+    `\n${f.keysN} keys on this floor. ` + (f.cage ? `The cage takes ${f.cage.cost}, ` : '') + `the exit ${f.exitCost}.`));
+  card(tr(`第 ${i + 1} 層　${L(f.name)}`, `Floor ${i + 1} · ${L(f.name)}`), lines.join('\n'), () => startLevel(i), i);
 }
 
 // ---------------------------------------------------------------- the film over everything
@@ -393,6 +397,8 @@ function showTitle() { mode = 'title'; world = null; $('title').hidden = false; 
 function begin(r) { run = r; order = friendOrder(run.seed); store.set(run); audio.start(); $('title').hidden = true; floorCard(run.floor); }
 $('start').addEventListener('click', () => begin({ seed: (Math.random() * 2 ** 31) >>> 0, floor: 0, party: [] }));
 $('cont').addEventListener('click', () => begin(store.get()));
+$('lang').addEventListener('click', () => { setLang(LANG === 'en' ? 'zh' : 'en'); $('lang').textContent = LANG === 'en' ? '中文' : 'English'; });
+applyStatic(); $('lang').textContent = LANG === 'en' ? '中文' : 'English';
 
 loadArt().then(() => { showTitle(); requestAnimationFrame(frame); });
 window.__echo = { get world() { return world; }, get P() { return P; }, get things() { return things; }, get mode() { return mode; }, get party() { return party; }, get lv() { return lv; },

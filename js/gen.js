@@ -4,15 +4,29 @@
 // floors a new friend sits caged behind a lock of keys; the obstacles before the cage need friends you already have,
 // the one after it needs the new friend. Keys lie at dead ends (some behind obstacles of their own); some open the
 // cage, the rest the exit. Every floor is checked to be possible by playing it out (solve()).
-import { FRIENDS, INTRO } from './cast.js?v=3';
+import { FRIENDS, INTRO } from './cast.js?v=4';
 
-const NAMES = ['入口', '骨堂', '井底', '無聲之間', '鐘塔下', '肉牆', '沉眠者之巢', '淹沒的禮拜堂', '回聲之心', '最後的門'];
-const CARDS = ['黑暗不是什麼都沒有。\n黑暗是你還沒聽見的東西。', '牆在呼吸。\n你數著自己的腳步，牠們也在數。', '這裡的水很深。\n深到能聽見底下有東西在走。',
-  '一聲尖叫，\n就會叫醒所有東西。', '不要跑。\n跑步的聲音最好認。', '你開始分不清，\n哪些腳步是你的。', '牠們睡得很淺。\n比你的呼吸還淺。',
-  '越往下，\n回音越久才回來。', '這裡是回音出生的地方。', '門的另一邊很安靜。\n太安靜了。'];
-const NOTES = ['別回頭。', '牠們聽得見心跳嗎？', '數到十再走。', '尖叫的那個不會動，但牠會叫醒其他的。', '衝過來的那種，撞到牆就會停一下。',
-  '有個東西一直跟著我。慢慢的。不會累。', '石子丟遠一點。再遠一點。', '水聲會出賣你。', '如果你看到這張字條——快走。', '牠們沒有眼睛。牠們不需要眼睛。',
-  '我聽見自己的回音在別的房間裡走路。', '安靜的時候，影子會動。', '頭頂上有東西。別在它底下出聲。'];
+const pair = (zh, en) => ({ zh, en });
+const NAMES = [pair('入口', 'The Way In'), pair('骨堂', 'The Ossuary'), pair('井底', 'The Well'), pair('無聲之間', 'The Quiet Rooms'), pair('鐘塔下', 'Under the Bell'),
+  pair('肉牆', 'Soft Walls'), pair('沉眠者之巢', 'The Sleepers\' Nest'), pair('淹沒的禮拜堂', 'The Drowned Chapel'), pair('回聲之心', 'The Heart of Echoes'), pair('最後的門', 'The Last Door')];
+const CARDS = [pair('黑暗不是什麼都沒有。\n黑暗是你還沒聽見的東西。', 'The dark is not nothing.\nThe dark is what you have not heard yet.'),
+  pair('牆在呼吸。\n你數著自己的腳步，牠們也在數。', 'The walls are breathing.\nYou count your steps. So do they.'),
+  pair('這裡的水很深。\n深到能聽見底下有東西在走。', 'The water here is deep.\nDeep enough to hear something walking under it.'),
+  pair('一聲尖叫，\n就會叫醒所有東西。', 'One scream\nwakes everything.'),
+  pair('不要跑。\n跑步的聲音最好認。', 'Do not run.\nRunning is the easiest sound to know.'),
+  pair('你開始分不清，\n哪些腳步是你的。', 'You can no longer tell\nwhich footsteps are yours.'),
+  pair('牠們睡得很淺。\n比你的呼吸還淺。', 'They sleep lightly.\nLighter than your breathing.'),
+  pair('越往下，\n回音越久才回來。', 'The deeper you go,\nthe longer the echoes take to come back.'),
+  pair('這裡是回音出生的地方。', 'This is where echoes are born.'),
+  pair('門的另一邊很安靜。\n太安靜了。', 'It is quiet on the other side of the door.\nToo quiet.')];
+const NOTES = [pair('別回頭。', 'Don\'t look back.'), pair('牠們聽得見心跳嗎？', 'Can they hear a heartbeat?'), pair('數到十再走。', 'Count to ten, then go.'),
+  pair('尖叫的那個不會動，但牠會叫醒其他的。', 'The one that screams never moves. But it wakes the others.'),
+  pair('衝過來的那種，撞到牆就會停一下。', 'The kind that charges stops for a moment when it hits a wall.'),
+  pair('有個東西一直跟著我。慢慢的。不會累。', 'Something keeps following me. Slowly. It never tires.'),
+  pair('石子丟遠一點。再遠一點。', 'Throw the stones far. Farther.'), pair('水聲會出賣你。', 'Water gives you away.'),
+  pair('如果你看到這張字條——快走。', 'If you are reading this - run.'), pair('牠們沒有眼睛。牠們不需要眼睛。', 'They have no eyes. They do not need eyes.'),
+  pair('我聽見自己的回音在別的房間裡走路。', 'I heard my own echo walking in another room.'),
+  pair('安靜的時候，影子會動。', 'When you are quiet, the shade moves.'), pair('頭頂上有東西。別在它底下出聲。', 'Something is overhead. Make no sound beneath it.')];
 export const OBST = 'rvbqxw';   // obstacle tiles, in FRIENDS order
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

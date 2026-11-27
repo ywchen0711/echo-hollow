@@ -32,10 +32,13 @@ crawlers, and a burrower that digs through the walls.
 
 Wear headphones: every sound is placed left or right and fades with distance.
 
+The game is in 中文 and English: it follows the browser's language, and the button on the title screen switches
+(or add `?lang=en` / `?lang=zh` to the address).
+
 ## Files
 
 - `js/main.js` the game: the run, player, friends, the fifteen kinds of thing, input and screens; `js/gen.js` the
-  maze generator (it plays every floor out to check it can be finished); `js/cast.js` the friends and the things;
+  maze generator (it plays every floor out to check it can be finished); `js/cast.js` the friends and the things; `js/i18n.js` the two languages;
   `js/world.js` the tile grid, movement and path-finding; `js/echo.js` the sound rays and the marks they leave on
   walls; `js/scene3d.js` the three.js view, lit only by where sound has passed; `js/audio.js` all sound, made with
   the Web Audio API (no recordings).

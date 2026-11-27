@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>回音鬼域 Echo Hollow</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -15,22 +15,23 @@
     <div class="art" id="titleart"></div>
     <h1>回音鬼域</h1>
     <h2>ECHO HOLLOW</h2>
-    <p class="tag">在黑暗的迷宮裡找鑰匙、救出朋友。你只聽得見自己的腳步——和別的東西。</p>
-    <button id="start">走進黑暗</button>
-    <button id="cont" class="ghost" hidden>繼續</button>
-    <p class="hint">戴上耳機。方向鍵／WASD 移動．Shift 屏息慢行．空白鍵 拍手．滑鼠點擊／E 丟石頭</p>
+    <p class="tag" data-en="Find the keys and free your friends in a maze of darkness. All you can hear are your own footsteps - and other things.">在黑暗的迷宮裡找鑰匙、救出朋友。你只聽得見自己的腳步——和別的東西。</p>
+    <button id="start" data-en="Into the dark">走進黑暗</button>
+    <button id="cont" class="ghost" hidden data-en="Continue">繼續</button>
+    <button id="lang" class="ghost small">English</button>
+    <p class="hint" data-en="Wear headphones. Arrows / WASD to move · Shift to hold your breath · Space to clap · click / E to throw a stone · walk into an obstacle or a cage and your friends do the rest">戴上耳機。方向鍵／WASD 移動．Shift 屏息慢行．空白鍵 拍手．滑鼠點擊／E 丟石頭．走向障礙或籠子，朋友會幫你</p>
   </div>
-  <div id="card" class="screen" hidden><div class="art" id="cardart"></div><h3 id="cardtitle"></h3><p id="cardtext"></p><p class="tapnext">（點擊或按任意鍵）</p></div>
+  <div id="card" class="screen" hidden><div class="art" id="cardart"></div><h3 id="cardtitle"></h3><p id="cardtext"></p><p class="tapnext" data-en="(click or press any key)">（點擊或按任意鍵）</p></div>
   <div id="hud" hidden><span id="lvl"></span><span id="party"></span><span id="keys"></span></div>
   <div id="note" hidden></div>
   <div id="touch" hidden>
     <div id="stick"><div id="knob"></div></div>
-    <div id="btns"><button data-b="sneak">屏息</button><button data-b="clap">拍手</button><button data-b="throw">丟石</button></div>
+    <div id="btns"><button data-b="sneak" data-en="Breath">屏息</button><button data-b="clap" data-en="Clap">拍手</button><button data-b="throw" data-en="Stone">丟石</button></div>
   </div>
 </div>
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

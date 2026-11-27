@@ -18,6 +18,9 @@ h3 { font-size: clamp(24px, 5vw, 40px); letter-spacing: .25em; margin: 0 0 18px;
 .hint { color: #59544e; font-size: 13px; margin-top: 30px; max-width: 40em; line-height: 1.7; }
 #cardtext { white-space: pre-line; line-height: 1.8; color: #b9b2a7; max-width: 34em; font-size: clamp(14px, 2.6vw, 18px); }
 #card { overflow-y: auto; justify-content: safe center; }
+html[lang=en] h3, html[lang=en] button, html[lang=en] #hud { letter-spacing: .08em; }
+html[lang=en] .tag, html[lang=en] #cardtext { font-family: Georgia, "Noto Serif TC", serif; }
+button.small { padding: 6px 18px; font-size: 13px; color: var(--dim); }
 .tapnext { color: #4b4743; font-size: 13px; margin-top: 26px; animation: breathe 3s infinite; }
 button { font: inherit; color: var(--fg); background: rgba(20, 12, 12, .6); border: 1px solid #3a2a2a; padding: 12px 34px; margin: 6px; letter-spacing: .3em;
   cursor: pointer; pointer-events: auto; transition: border-color .3s, color .3s; }

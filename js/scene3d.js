@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { T } from './world.js?v=3';
-import { COL } from './echo.js?v=3';
-import { MONSTERS } from './cast.js?v=3';
+import { T } from './world.js?v=4';
+import { COL } from './echo.js?v=4';
+import { MONSTERS } from './cast.js?v=4';
 
 const WALL_H = 1.2, RAY_Y = 0.12, MAX_RAYS = 4000, MAX_MARKS = 3000;
 const PLAYER = { file: 'grave/character-keeper.glb', h: 0.95 };
