@@ -58,6 +58,7 @@ export class Audio {
     else if (kind === 'exit') { const o = this.out(x, y, 0.6, 1); [220, 277, 330, 440].forEach((f, i) => this.tone(o, t + i * 0.12, 2.4, f, f, 'sine', 0.12)); }
     else if (kind === 'death') { const o = this.out(x, y, 1.4, 1); this.noise(o, t, 1.6, 1200, 0.5, 'bandpass', 1); this.tone(o, t, 1.8, 400, 50, 'sawtooth', 0.5); this.tone(o, t + 0.05, 1.6, 413, 47, 'sawtooth', 0.4); }
     else if (kind === 'drip') { const o = this.out(x, y, 0.35, 1); const f = 1400 + Math.random() * 900; this.tone(o, t, 0.25, f, f * 0.55, 'sine', 0.25); }
+    else if (kind === 'scream') { const o = this.out(x, y, 1.3, 1); this.tone(o, t, 1.4, 900, 1500, 'sawtooth', 0.35); this.tone(o, t, 1.4, 940, 1380, 'sawtooth', 0.3); this.noise(o, t, 1.3, 2600, 2, 'bandpass', 0.6); }
     else if (kind === 'whisper') { const o = this.out(x, y, 0.5, 1); for (let i = 0; i < 5; i++) this.noise(o, t + i * 0.13 + Math.random() * 0.05, 0.16, 2200 + Math.random() * 1600, 6, 'bandpass', 0.25); }
   }
   // the low hollow drone: two detuned oscillators breathing through a moving filter, plus a faint wind

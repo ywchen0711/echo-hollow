@@ -1,7 +1,7 @@
 // Sound made visible: every noise sends out rays that fly, bounce off walls and fade. A ray draws a short bright
 // streak behind its head; where heads pass they leave a little light on the reveal map, through which the painted
 // floor shows for a moment.
-import { T } from './world.js?v=1';
+import { T } from './world.js?v=2';
 
 const COL = { white: [232, 226, 214], blue: [90, 160, 230], red: [210, 40, 36], gold: [230, 186, 92] };
 const MAX = 4000;
@@ -35,7 +35,7 @@ export class Echoes {
           if (hy || !hx) r.vy = -r.vy;
           r.e *= 0.8;
           // the wall shows where the sound strikes it: a stroke along the wall face
-          if (this.marks.length < 3000) this.marks.push({ x: hx ? Math.round(nx / T) * T : r.x, y: hy ? Math.round(ny / T) * T : r.y, v: hx, a: Math.min(1, r.e * 1.3), col: r.col });
+          if (this.marks.length < 3000 && Math.random() < 0.35) this.marks.push({ x: hx ? Math.round(nx / T) * T : r.x, y: hy ? Math.round(ny / T) * T : r.y, v: hx, a: Math.min(1, r.e * 1.3), col: r.col });
           r.hist.push(r.x, r.y);
           break;
         }

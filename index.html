@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>回音鬼域 Echo Hollow</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <canvas id="view"></canvas>
+<canvas id="fx"></canvas>
 <div id="ui">
   <div id="title" class="screen">
     <div class="art" id="titleart"></div>
@@ -27,6 +28,9 @@
     <div id="btns"><button data-b="sneak">屏息</button><button data-b="clap">拍手</button><button data-b="throw">丟石</button></div>
   </div>
 </div>
-<script type="module" src="js/main.js?v=1"></script>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>
