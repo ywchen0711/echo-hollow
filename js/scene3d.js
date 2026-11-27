@@ -6,12 +6,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { T } from './world.js?v=4';
-import { COL } from './echo.js?v=4';
-import { MONSTERS } from './cast.js?v=4';
+import { T } from './world.js?v=5';
+import { COL } from './echo.js?v=5';
+import { MONSTERS } from './cast.js?v=5';
 
-const WALL_H = 1.2, RAY_Y = 0.12, MAX_RAYS = 4000, MAX_MARKS = 3000;
-const PLAYER = { file: 'grave/character-keeper.glb', h: 0.95 };
+const WALL_H = 1.8, EYE = 0.72, RAY_Y = 0.12, MAX_RAYS = 4000, MAX_MARKS = 3000;
 const PROPS = ['grave/gravestone-cross.glb', 'grave/gravestone-round.glb', 'grave/pillar-obelisk.glb', 'grave/urn-round.glb', 'dungeon/column.glb',
   'dungeon/barrel.glb', 'grave/rocks-tall.glb', 'grave/lantern-candle.glb'];
 
@@ -21,7 +20,7 @@ export class Scene3D {
     this.r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     this.r.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x000000);
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.03, 200); this.camera.rotation.order = 'YXZ';
     this.u = { uReveal: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uBase: { value: 0.0 }, uGain: { value: 1.7 }, uPlayer: { value: new THREE.Vector2() } };
     this.models = {}; this.loader = new GLTFLoader();
     this.camT = new THREE.Vector3(); this.camShake = 0;
@@ -31,9 +30,9 @@ export class Scene3D {
   // a material lit only by the reveal map (base: how much shows with no sound at all); cut: a wall that opens up
   // where it stands between the camera and the player, leaving only its foot
   mat(params, base = 0, cut = false) {
-    const m = new THREE.MeshBasicMaterial(params), u = this.u;
+    const m = new THREE.MeshBasicMaterial(params), u = this.u, selfU = { value: base }; m.userData.selfU = selfU;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uReveal = u.uReveal; sh.uniforms.uSize = u.uSize; sh.uniforms.uGain = u.uGain; sh.uniforms.uSelf = { value: base }; sh.uniforms.uPlayer = u.uPlayer;
+      sh.uniforms.uReveal = u.uReveal; sh.uniforms.uSize = u.uSize; sh.uniforms.uGain = u.uGain; sh.uniforms.uSelf = selfU; sh.uniforms.uPlayer = u.uPlayer;
       if (cut) sh.defines = { ...(sh.defines || {}), CUT: 1 };
       sh.vertexShader = 'uniform vec2 uSize;\nvarying vec2 vRevUV;\nvarying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 rwp = vec4(transformed, 1.0);
@@ -59,9 +58,9 @@ export class Scene3D {
   // a copy of a model at a height (tiles), its materials turned to reveal-lit ones; with its animation mixer
   async make(path, h, base = 0, tint = null) {
     const g = await this.load(path); if (!g) return null;
-    const o = SkeletonUtils.clone(g.scene);
+    const o = SkeletonUtils.clone(g.scene), selfs = [];
     o.traverse((c) => { if (c.isMesh) { const s = c.material, col = s.color ? s.color.clone() : new THREE.Color(0xffffff); if (tint != null) col.multiply(new THREE.Color(tint));
-      c.material = this.mat({ map: s.map || null, color: col, vertexColors: !!c.geometry.attributes.color }, base); c.frustumCulled = false; } });
+      c.material = this.mat({ map: s.map || null, color: col, vertexColors: !!c.geometry.attributes.color }, base); c.frustumCulled = false; selfs.push(c.material.userData.selfU); } });
     const box = new THREE.Box3().setFromObject(o), k = h / Math.max(0.01, box.max.y - box.min.y);
     const wrap = new THREE.Group(); o.scale.setScalar(k); o.position.y = -box.min.y * k; wrap.add(o);
     const mixer = new THREE.AnimationMixer(o), clips = g.animations || [];
@@ -70,7 +69,7 @@ export class Scene3D {
     for (const [k2, names] of Object.entries({ idle: ['idle', 'flying_idle', 'static'], walk: ['walk', 'flying_idle'], run: ['run', 'sprint', 'fast_flying', 'walk'], crouch: ['crouch', 'walk'], act: ['attack-melee-right', 'punch', 'headbutt', 'weapon', 'pick-up', 'jump'] })) {
       const c = clip(...names); if (c) acts[k2] = mixer.clipAction(c);
     }
-    wrap.userData = { mixer, acts, cur: null };
+    wrap.userData = { mixer, acts, cur: null, selfs, base };
     this.play(wrap, 'idle');
     return wrap;
   }
@@ -85,6 +84,7 @@ export class Scene3D {
   across(i) { const c = this.world.cells, open = (j) => c[j] !== 1 && c[j] !== undefined; return open(i - 1) || open(i + 1) ? Math.PI / 2 : 0; }
   async build(world, reveal, floorImg, things, keys, extra = {}) {
     const S = this.scene; for (const c of [...S.children]) S.remove(c);
+    for (const c of [...this.camera.children]) this.camera.remove(c); S.add(this.camera); this.scareObj = null;
     this.world = world;
     this.revealTex = new THREE.CanvasTexture(reveal); this.revealTex.minFilter = this.revealTex.magFilter = THREE.LinearFilter;
     this.u.uReveal.value = this.revealTex; this.u.uSize.value.set(world.w, world.h);
@@ -97,7 +97,7 @@ export class Scene3D {
     const box = new THREE.BoxGeometry(1, WALL_H, 1), cells = [];
     const W = world.w, H = world.h, c = world.cells, open = (x, y) => x >= 0 && y >= 0 && x < W && y < H && c[y * W + x] !== 1;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (c[y * W + x] === 1 && (open(x + 1, y) || open(x - 1, y) || open(x, y + 1) || open(x, y - 1))) cells.push([x, y]);
-    const walls = new THREE.InstancedMesh(box, this.mat({ map: wallTex, color: 0x6f6a66 }, 0, true), cells.length), m4 = new THREE.Matrix4();
+    const walls = new THREE.InstancedMesh(box, this.mat({ map: wallTex, color: 0x6f6a66 }), cells.length), m4 = new THREE.Matrix4();
     cells.forEach(([x, y], i) => walls.setMatrixAt(i, m4.makeTranslation(x + 0.5, WALL_H / 2, y + 0.5))); S.add(walls);
     // water, rotten boards, doors, the exit
     const tile = (col, y0, mat) => { const geo = new THREE.PlaneGeometry(1, 1), list = []; for (let i = 0; i < c.length; i++) if (c[i] === col) list.push(i);
@@ -131,6 +131,7 @@ export class Scene3D {
     // the cage, with a friend in it
     this.cageObjs = [];
     for (const cg of world.cages) {
+      if (world.cells[cg.i] !== 13) continue;
       const g = new THREE.Group(), m = this.mat({ color: 0x9a8a70 }, 0.06), bar = new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5);
       for (let k = 0; k < 16; k++) { const side = k >> 2, t = (k & 3) / 3 - 0.5, s2 = new THREE.Mesh(bar, m); s2.position.set(side < 2 ? t * 0.84 : (side === 2 ? -0.42 : 0.42), 0.55, side < 2 ? (side ? 0.42 : -0.42) : t * 0.84); g.add(s2); }
       const top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.9), m); top.position.y = 1.1; g.add(top);
@@ -150,7 +151,6 @@ export class Scene3D {
     this.keyObjs = [];
     for (const k of keys) { const o = await this.make('dungeon/key.glb', 0.35, 0.25); if (o) { o.position.set(k.x / T, 0.35, k.y / T); S.add(o); this.keyObjs.push([k, o]); } }
     // the player and the things
-    this.player = await this.make(PLAYER.file, PLAYER.h, 0.18); S.add(this.player);
     await Promise.all(things.map((m) => this.addThing(m)));
     this.load(MONSTERS.b.file);
     // echoes: lines, glowing heads, wall strokes
@@ -180,13 +180,6 @@ export class Scene3D {
   openDoor(i) { const d = this.doors.find((o) => o.userData.i === i); if (d) this.scene.remove(d); }
   draw(dt, st) {
     const { P, things, echoes, stones, face } = st, w = this.world;
-    // the player
-    if (this.player) {
-      this.player.position.set(P.x / T, 0, P.y / T);
-      if (face) this.player.rotation.y = Math.atan2(face.x, face.y);
-      this.play(this.player, P.moving ? (P.sneak ? 'crouch' : 'walk') : 'idle');
-      this.player.userData.mixer.update(dt * (P.sneak ? 0.6 : 1)); this.player.visible = !P.dead;
-    }
     (st.followers || []).forEach((f, i) => { const o = this.partyObjs[i]; if (!o) return;
       const dx = f.x / T - o.position.x, dz = f.y / T - o.position.z; o.position.set(f.x / T, 0, f.y / T);
       if (Math.abs(dx) + Math.abs(dz) > 0.002) o.rotation.y = Math.atan2(dx, dz);
@@ -199,6 +192,8 @@ export class Scene3D {
       if (Math.abs(dx) + Math.abs(dy) > 0.01) o.rotation.y = Math.atan2(dx, dy);
       const sp = Math.hypot(dx, dy) / Math.max(dt, 1e-3);
       this.play(o, sp > 60 ? 'run' : sp > 5 ? 'walk' : 'idle'); o.userData.mixer.update(dt);
+      // a glimpse: for a moment it shows itself in the dark
+      const gl = Math.max(0, m.glow || 0); for (const u of o.userData.selfs) u.value = gl; if (m.glow > 0) m.glow -= dt * 1.5;
     }
     for (const [k, o] of this.keyObjs) { o.visible = !k.got; o.rotation.y += dt * 1.5; }
     // echoes
@@ -224,16 +219,27 @@ export class Scene3D {
     while (this.stoneObjs.length < stones.length) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xbdb6aa })); this.scene.add(s); this.stoneObjs.push(s); }
     this.stoneObjs.forEach((o, i) => { const s = stones[i]; o.visible = !!s; if (s) o.position.set(s.x / T, 0.3 + Math.sin((1 - s.t / 0.55) * Math.PI) * 0.8, s.y / T); });
     this.revealTex.needsUpdate = true;
-    // the camera follows from above and behind, a little late
-    const tgt = new THREE.Vector3(P.x / T, 0, P.y / T); this.u.uPlayer.value.set(P.x / T, P.y / T);
-    this.camT.lerp(tgt, 1 - Math.pow(0.002, dt));
-    const sh = this.camShake > 0 ? (Math.random() - 0.5) * this.camShake * 0.4 : 0; this.camShake = Math.max(0, this.camShake - dt);
-    this.camera.position.set(this.camT.x + sh, 7.2, this.camT.z + 7.4 + sh); this.camera.lookAt(this.camT.x, 0.3, this.camT.z + 0.2);
+    // the camera is your eyes: a little bob as you walk, lower while you hold your breath, a shake when something is near
+    this.u.uPlayer.value.set(P.x / T, P.y / T);
+    this.bob = (this.bob || 0) + (P.moving ? dt * (P.sneak ? 5 : 8) : 0);
+    const sh = this.camShake > 0 ? (Math.random() - 0.5) * this.camShake * 0.12 : 0; this.camShake = Math.max(0, this.camShake - dt);
+    const eye = (P.dead ? EYE * 0.6 : P.sneak ? EYE * 0.8 : EYE) + (P.moving ? Math.sin(this.bob) * 0.025 : 0);
+    this.camera.position.set(P.x / T + sh, eye + sh * 0.5, P.y / T + sh);
+    this.camera.rotation.set(st.pitch || 0, -(st.yaw || 0) - Math.PI / 2, (P.dead ? 0.25 : 0) + sh * 0.3);
+    // the jump scare: its face, right in yours
+    if (this.scareObj) {
+      const o = this.scareObj, t = (o.userData.t += dt), k = Math.min(1, t / 0.16);
+      o.position.set((Math.random() - 0.5) * 0.05, -o.userData.face + (Math.random() - 0.5) * 0.04, -(2.2 - 1.5 * k * k));
+      o.visible = t < 0.2 || Math.random() > 0.18;   // it flickers, like a bad bulb
+      for (const u of o.userData.selfs) u.value = 0.55 + Math.random() * 0.35;
+      o.userData.mixer.update(dt);
+    }
     this.r.render(this.scene, this.camera);
   }
-  // a screen point onto the floor, in world units (for aiming stones)
-  pick(sx, sy) {
-    const v = new THREE.Vector3((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
-    const t = -this.camera.position.y / v.y; return { x: (this.camera.position.x + v.x * t) * T, y: (this.camera.position.z + v.z * t) * T };
+  // something lunges at you: its model, lit, rushing at the camera
+  async scare(file) {
+    const o = await this.make(file, 1.0, 0.7, 0xc89088); if (!o) return;
+    const box = new THREE.Box3().setFromObject(o); o.userData.face = (box.max.y - box.min.y) * 0.72; o.userData.t = 0;
+    this.camera.add(o); this.scareObj = o; this.act(o);
   }
 }

@@ -4,7 +4,7 @@
 // floors a new friend sits caged behind a lock of keys; the obstacles before the cage need friends you already have,
 // the one after it needs the new friend. Keys lie at dead ends (some behind obstacles of their own); some open the
 // cage, the rest the exit. Every floor is checked to be possible by playing it out (solve()).
-import { FRIENDS, INTRO } from './cast.js?v=4';
+import { FRIENDS, INTRO } from './cast.js?v=5';
 
 const pair = (zh, en) => ({ zh, en });
 const NAMES = [pair('入口', 'The Way In'), pair('骨堂', 'The Ossuary'), pair('井底', 'The Well'), pair('無聲之間', 'The Quiet Rooms'), pair('鐘塔下', 'Under the Bell'),
@@ -140,7 +140,7 @@ function tryLevel(n, d, seed, owned, fresh) {
   for (let k = 0; k < 2; k++) { const e = takeEnd(() => true); if (e) { g[e[1]][e[0]] = 'n'; notes.push(pick(NOTES)); } }
   // the things: the kinds met so far, each new one at least once; never near the start or the exit
   const pool = INTRO.slice(0, Math.min(n + 1, INTRO.length)).flat(), fresh2 = INTRO[n] || [];
-  const want = [...fresh2]; for (let k = 3 + Math.round(n * 1.6) - want.length; k > 0; k--) want.push(pick(pool));
+  const want = [...fresh2]; for (let k = 2 + Math.round(n * 1.05) - want.length; k > 0; k--) want.push(pick(pool));
   const free = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if ((g[y][x] === '.' || g[y][x] === 'g') && dist[y * W + x] > 9 && Math.abs(x - ex) + Math.abs(y - ey) > 3) free.push([x, y]);
   shuffle(free);
   const run = (x, y) => { let a = 0, b = 0; for (let s = 1; open(x + s, y); s++) a++; for (let s = 1; open(x - s, y); s++) a++; for (let s = 1; open(x, y + s); s++) b++; for (let s = 1; open(x, y - s); s++) b++; return Math.max(a, b); };

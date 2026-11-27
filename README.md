@@ -1,6 +1,6 @@
 # 回音鬼域 Echo Hollow
 
-A horror game played in the dark, in 3D. You cannot see anything: every sound you make sends out rays that fly,
+A first-person horror game played in the dark. You cannot see anything: every sound you make sends out rays that fly,
 bounce off the walls and fade, so the maze shows itself only where your footsteps reach. The things that live here
 are blind too. They hunt by sound.
 
@@ -22,13 +22,16 @@ patrol, a charging demon, the drowned in the water, packs of wisps, a dropper ha
 your footsteps elsewhere, a lurking tentacle, a shade that moves only while you are quiet, a brood that lets loose
 crawlers, and a burrower that digs through the walls.
 
-- **Walk** (arrows / WASD, or the stick on a phone): every step echoes. In water the echo is blue and loud; on rotten
+- **Look** (click the view, then the mouse; arrows turn; drag on a phone) and **walk** (WASD, or the stick on a phone): every step echoes. In water the echo is blue and loud; on rotten
   boards it creaks.
 - **Hold your breath** (Shift, or 屏息): slow, quiet steps.
 - **Clap** (Space, or 拍手): lights a whole corridor, and tells everything near where you are.
 - **Throw a stone** (click / E, or 丟石): a loud sound somewhere else, to call the things away.
 - Walk into an obstacle or a cage and your friends do the rest. Red echoes are theirs; gold echoes mark the exit,
   keys and cages.
+
+If one of them reaches you, you will see its face. Dying keeps the keys and friends you found and sends you back to
+the start of the floor. A map in the corner remembers what your echoes have shown you.
 
 Wear headphones: every sound is placed left or right and fades with distance.
 
