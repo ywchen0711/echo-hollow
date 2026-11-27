@@ -1,31 +1,53 @@
 # 回音鬼域 Echo Hollow
 
-A horror game played in the dark. You cannot see anything: every sound you make sends out rays that fly, bounce off
-the walls and fade, so the place shows itself only where your footsteps reach. The things that live here are blind
-too. They hunt by sound.
+A horror game played in the dark, in 3D. You cannot see anything: every sound you make sends out rays that fly,
+bounce off the walls and fade, so the maze shows itself only where your footsteps reach. The things that live here
+are blind too. They hunt by sound.
+
+Each run is ten floors of random maze. Every floor hides keys at its dead ends. Keys open the cages your friends are
+locked in, and the exit. Each friend you free follows you and gets you past one kind of obstacle:
+
+| Friend | Power | Obstacle |
+|---|---|---|
+| 阿岩 | smashes rubble (loudly) | 落石 rubble |
+| 小焰 | burns thorns | 荊棘 thorns |
+| 鐵叔 | bends iron bars | 鐵柵 bars |
+| 鈴姑 | lifts seals without a sound | 符印 seals |
+| 燕兒 | carries you over chasms | 深淵 chasms |
+| 阿漁 | swims you through deep water (with splashing) | 深水 deep water |
+
+Fifteen kinds of thing hunt you, two new ones a floor: sleeping giants, wandering ghouls, a skull ghost that never
+stops following, a blind hound that tracks your scent, a screaming vampire that wakes the rest, a deaf warden on
+patrol, a charging demon, the drowned in the water, packs of wisps, a dropper hanging overhead, a mimic that makes
+your footsteps elsewhere, a lurking tentacle, a shade that moves only while you are quiet, a brood that lets loose
+crawlers, and a burrower that digs through the walls.
 
 - **Walk** (arrows / WASD, or the stick on a phone): every step echoes. In water the echo is blue and loud; on rotten
   boards it creaks.
 - **Hold your breath** (Shift, or 屏息): slow, quiet steps.
-- **Clap** (Space, or 拍手): lights a whole room, and tells everything in it where you are.
+- **Clap** (Space, or 拍手): lights a whole corridor, and tells everything near where you are.
 - **Throw a stone** (click / E, or 丟石): a loud sound somewhere else, to call the things away.
-- Red echoes are theirs. Gold echoes mark the exit and keys.
+- Walk into an obstacle or a cage and your friends do the rest. Red echoes are theirs; gold echoes mark the exit,
+  keys and cages.
 
-Eight levels and an ending. Wear headphones: every sound is placed left or right and fades with distance.
+Wear headphones: every sound is placed left or right and fades with distance.
 
 ## Files
 
-- `js/main.js` the game: player, the things, input, drawing and screens; `js/echo.js` the sound rays and the marks
-  they leave on walls; `js/world.js` the tile grid, movement and path-finding; `js/scene3d.js` the three.js view (lit only by where sound has passed); `js/gen.js` levels 9-20, generated from fixed seeds; `js/levels.js` the eight hand-made maps and their
-  words; `js/audio.js` all sound, made with the Web Audio API (no recordings).
-- `assets/` the paintings (floor, the thing, title, chapter cards), made by `tools/art.py`.
-- `tools/check.mjs` checks that every level can be walked from start to exit.
+- `js/main.js` the game: the run, player, friends, the fifteen kinds of thing, input and screens; `js/gen.js` the
+  maze generator (it plays every floor out to check it can be finished); `js/cast.js` the friends and the things;
+  `js/world.js` the tile grid, movement and path-finding; `js/echo.js` the sound rays and the marks they leave on
+  walls; `js/scene3d.js` the three.js view, lit only by where sound has passed; `js/audio.js` all sound, made with
+  the Web Audio API (no recordings).
+- `assets/` the paintings (floor, the thing, title, chapter cards), made by `tools/art.py`; `assets/models` the 3D
+  models.
+- `tools/check.mjs` builds every floor of many runs and checks each can be finished.
 
 ## Art and licences
 
 The pictures were painted on a local GPU with the open model
 [Animagine XL 4.0](https://huggingface.co/cagliostrolab/animagine-xl-4.0) (CreativeML Open RAIL++-M) through
-diffusers, from the prompts in `tools/art.py`. Everything else, code and sound, is original; the code is MIT licensed.
-Inspired by the idea of seeing by echoes (as in RAC7's *Dark Echo*); the levels, art, sound and code here are new.
-
-3D models: CC0 packs by Kenney (Graveyard Kit, Mini Dungeon) and Quaternius (Ultimate Monsters); licences in `assets/models`.
+diffusers, from the prompts in `tools/art.py`. 3D models: CC0 packs by Kenney (Graveyard Kit, Mini Dungeon, Mini
+Characters) and Quaternius (Ultimate Monsters); licences in `assets/models`. Everything else, code and sound, is
+original; the code is MIT licensed. Inspired by the idea of seeing by echoes (as in RAC7's *Dark Echo*); the levels,
+art, sound and code here are new.

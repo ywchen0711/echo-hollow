@@ -59,6 +59,14 @@ export class Audio {
     else if (kind === 'death') { const o = this.out(x, y, 1.4, 1); this.noise(o, t, 1.6, 1200, 0.5, 'bandpass', 1); this.tone(o, t, 1.8, 400, 50, 'sawtooth', 0.5); this.tone(o, t + 0.05, 1.6, 413, 47, 'sawtooth', 0.4); }
     else if (kind === 'drip') { const o = this.out(x, y, 0.35, 1); const f = 1400 + Math.random() * 900; this.tone(o, t, 0.25, f, f * 0.55, 'sine', 0.25); }
     else if (kind === 'scream') { const o = this.out(x, y, 1.3, 1); this.tone(o, t, 1.4, 900, 1500, 'sawtooth', 0.35); this.tone(o, t, 1.4, 940, 1380, 'sawtooth', 0.3); this.noise(o, t, 1.3, 2600, 2, 'bandpass', 0.6); }
+    else if (kind === 'smash') { const o = this.out(x, y, 1.4, 1); this.noise(o, t, 0.5, 300, 0.7, 'lowpass', 1); for (let i = 0; i < 6; i++) this.noise(o, t + 0.05 + i * 0.07 + Math.random() * 0.05, 0.1, 900 + Math.random() * 1500, 2, 'bandpass', 0.5); this.tone(o, t, 0.4, 70, 35, 'sine', 0.7); }
+    else if (kind === 'burn') { const o = this.out(x, y, 0.8, 0.6); this.noise(o, t, 1.4, 1800, 0.5, 'highpass', 0.35); for (let i = 0; i < 10; i++) this.noise(o, t + Math.random() * 1.2, 0.03, 3000, 4, 'bandpass', 0.4); }
+    else if (kind === 'clank') { const o = this.out(x, y, 1.1, 0.9); [420, 610, 890].forEach((f, i) => this.tone(o, t + i * 0.09, 0.8, f, f * 0.97, 'square', 0.12)); this.noise(o, t, 0.2, 2200, 4, 'bandpass', 0.5); }
+    else if (kind === 'chime') { const o = this.out(x, y, 0.35, 1); [880, 1320, 1760].forEach((f, i) => this.tone(o, t + i * 0.15, 1.6, f, f, 'sine', 0.1)); }
+    else if (kind === 'jump') { const o = this.out(x, y, 0.5, 0.5); this.noise(o, t, 0.35, 700, 0.6, 'bandpass', 0.5); this.noise(o, t + 0.45, 0.08, 260, 1.4, 'bandpass', 0.9); }
+    else if (kind === 'rumble') { const o = this.out(x, y, 0.8, 0.7); this.noise(o, t, 0.9, 120, 1, 'lowpass', 1); this.tone(o, t, 0.9, 45, 35, 'sine', 0.4); }
+    else if (kind === 'skitter') { const o = this.out(x, y, 0.5, 0.5); for (let i = 0; i < 5; i++) this.noise(o, t + i * 0.04, 0.03, 3500, 5, 'bandpass', 0.5); }
+    else if (kind === 'free') { const o = this.out(x, y, 0.7, 1); [392, 494, 587, 784].forEach((f, i) => this.tone(o, t + i * 0.1, 1.8, f, f, 'triangle', 0.12)); }
     else if (kind === 'whisper') { const o = this.out(x, y, 0.5, 1); for (let i = 0; i < 5; i++) this.noise(o, t + i * 0.13 + Math.random() * 0.05, 0.16, 2200 + Math.random() * 1600, 6, 'bandpass', 0.25); }
   }
   // the low hollow drone: two detuned oscillators breathing through a moving filter, plus a faint wind

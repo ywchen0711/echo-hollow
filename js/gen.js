@@ -1,108 +1,194 @@
-// Generated levels: rooms joined by corridors, from a fixed seed per level (everyone gets the same places), harder
-// the deeper you go - bigger, darker mazes, more things and nastier kinds. The exit room has one way in, through a
-// locked door; its key lies in another room. Every level is checked to be possible (start -> key -> door -> exit).
-const NAMES = [['骨堂', 'The Ossuary'], ['井底', 'The Well'], ['無聲之間', 'The Quiet Rooms'], ['鐘塔下', 'Under the Bell'], ['肉牆', 'Soft Walls'],
-  ['沉眠者之巢', 'The Sleepers\' Nest'], ['深淵前庭', 'The Abyss Court'], ['倒吊的走廊', 'The Hanging Hall'], ['淹沒的禮拜堂', 'The Drowned Chapel'],
-  ['無面者', 'The Faceless'], ['回聲之心', 'The Heart of Echoes'], ['最後的門', 'The Last Door']];
-const CARDS = ['牆在呼吸。\n你數著自己的腳步，\n它們也在數。', '這裡的水很深。\n深到能聽見底下有東西在走。', '有東西學會了你的腳步聲。\n它走得和你一模一樣。',
-  '一聲尖叫，\n就會叫醒所有東西。', '不要跑。\n跑步的聲音最好認。', '牠們睡得很淺。\n比你的呼吸還淺。', '越往下，\n回音越久才回來。',
-  '你開始分不清，\n哪些腳步是你的。', '石子快用完了吧。\n——不，石子永遠不會用完。\n用完的是時間。', '牠們沒有臉。\n所以只能用耳朵記住你。',
-  '這裡是回音出生的地方。', '門的另一邊很安靜。\n太安靜了。'];
-const NOTES = ['別回頭。', '牠們聽得見心跳嗎？', '我把鑰匙藏在有水的房間——不，不是這間。', '數到十再走。', '尖叫的那個不會動，但牠會叫醒其他的。',
-  '衝過來的那種，撞到牆就會停一下。', '有個東西一直跟著我。慢慢的。不會累。', '石子丟遠一點。再遠一點。', '水聲會出賣你。', '如果你看到這張字條——快走。',
-  '牠們沒有眼睛。牠們不需要眼睛。', '我聽見自己的回音在別的房間裡走路。'];
+// Every floor is a random maze, the same for everyone who shares a run's seed. A floor is a winding maze (a
+// backtracker, opened up with a few rooms and loops), cut into stretches by obstacles that stand on the only way
+// through: rubble, thorns, iron bars, seals, chasms, deep water. Each kind needs one friend's power. On the first six
+// floors a new friend sits caged behind a lock of keys; the obstacles before the cage need friends you already have,
+// the one after it needs the new friend. Keys lie at dead ends (some behind obstacles of their own); some open the
+// cage, the rest the exit. Every floor is checked to be possible by playing it out (solve()).
+import { FRIENDS, INTRO } from './cast.js?v=3';
 
-function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const NAMES = ['入口', '骨堂', '井底', '無聲之間', '鐘塔下', '肉牆', '沉眠者之巢', '淹沒的禮拜堂', '回聲之心', '最後的門'];
+const CARDS = ['黑暗不是什麼都沒有。\n黑暗是你還沒聽見的東西。', '牆在呼吸。\n你數著自己的腳步，牠們也在數。', '這裡的水很深。\n深到能聽見底下有東西在走。',
+  '一聲尖叫，\n就會叫醒所有東西。', '不要跑。\n跑步的聲音最好認。', '你開始分不清，\n哪些腳步是你的。', '牠們睡得很淺。\n比你的呼吸還淺。',
+  '越往下，\n回音越久才回來。', '這裡是回音出生的地方。', '門的另一邊很安靜。\n太安靜了。'];
+const NOTES = ['別回頭。', '牠們聽得見心跳嗎？', '數到十再走。', '尖叫的那個不會動，但牠會叫醒其他的。', '衝過來的那種，撞到牆就會停一下。',
+  '有個東西一直跟著我。慢慢的。不會累。', '石子丟遠一點。再遠一點。', '水聲會出賣你。', '如果你看到這張字條——快走。', '牠們沒有眼睛。牠們不需要眼睛。',
+  '我聽見自己的回音在別的房間裡走路。', '安靜的時候，影子會動。', '頭頂上有東西。別在它底下出聲。'];
+export const OBST = 'rvbqxw';   // obstacle tiles, in FRIENDS order
 
-export function generate(n, total) {
-  const d = n / Math.max(1, total - 1);   // 0 .. 1: how deep
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const lv = tryLevel(n, d, 9173 + n * 101 + attempt * 7919);
+export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// the order the friends are met in, for a run
+export function friendOrder(seed) { const R = rng(seed ^ 0x5bd1e995), a = FRIENDS.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+export function generate(n, total, seed, order) {
+  const owned = order.slice(0, Math.min(n, FRIENDS.length)), fresh = n < FRIENDS.length ? order[n] : null;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const lv = tryLevel(n, n / Math.max(1, total - 1), (seed * 31 + n * 7919 + attempt * 104729) >>> 0, owned, fresh);
     if (lv) return lv;
   }
-  throw new Error('could not build level ' + n);
+  throw new Error('could not build floor ' + n);
 }
 
-function tryLevel(n, d, seed) {
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function tryLevel(n, d, seed, owned, fresh) {
   const R = rng(seed), ri = (a, b) => a + Math.floor(R() * (b - a + 1)), pick = (a) => a[Math.floor(R() * a.length)];
-  const W = ri(30, 34) + Math.round(d * 14), H = ri(20, 22) + Math.round(d * 8);
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const cw = 8 + Math.round(d * 9) + ri(0, 1), ch = 6 + Math.round(d * 5), W = 2 * cw + 1, H = 2 * ch + 1;
   const g = Array.from({ length: H }, () => Array(W).fill('#'));
+  // the maze
+  const seen = new Uint8Array(cw * ch), stack = [[0, 0]]; seen[0] = 1; g[1][1] = '.';
+  while (stack.length) {
+    const [cx, cy] = stack[stack.length - 1];
+    const nb = shuffle(DIRS.slice()).filter(([dx, dy]) => { const x = cx + dx, y = cy + dy; return x >= 0 && y >= 0 && x < cw && y < ch && !seen[y * cw + x]; });
+    if (!nb.length) { stack.pop(); continue; }
+    const [dx, dy] = nb[0], x = cx + dx, y = cy + dy; seen[y * cw + x] = 1; g[2 * cy + 1 + dy][2 * cx + 1 + dx] = '.'; g[2 * y + 1][2 * x + 1] = '.'; stack.push([x, y]);
+  }
+  // rooms and loops
   const rooms = [];
-  for (let t = 0; t < 400 && rooms.length < 7 + Math.round(d * 6); t++) {
-    const w = ri(4, 9), h = ri(3, 7), x = ri(1, W - w - 2), y = ri(1, H - h - 2);
-    if (rooms.some((r) => x < r.x + r.w + 2 && x + w + 2 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y)) continue;
-    rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) });
+  for (let k = 2 + Math.round(d * 3); k > 0; k--) {
+    const rw = ri(1, 2), rh = ri(1, 2), rx = ri(1, cw - rw - 1), ry = ri(0, ch - rh - 1);
+    const r = { x0: 2 * rx + 1, y0: 2 * ry + 1, x1: 2 * (rx + rw) + 1, y1: 2 * (ry + rh) + 1 }; rooms.push(r);
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) g[y][x] = '.';
   }
-  if (rooms.length < 6) return null;
-  for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) g[y][x] = '.';
-  const carve = (a, b, wide) => {   // an L-shaped corridor between two room centres
-    let x = a.cx, y = a.cy; const hFirst = R() < 0.5;
-    const put = () => { g[y][x] = g[y][x] === '#' ? ',' : g[y][x]; if (wide && x + 1 < W - 1 && g[y][x + 1] === '#') g[y][x + 1] = ','; };
-    const goX = () => { while (x !== b.cx) { x += Math.sign(b.cx - x); put(); } }, goY = () => { while (y !== b.cy) { y += Math.sign(b.cy - y); put(); } };
-    if (hFirst) { goX(); goY(); } else { goY(); goX(); }
+  for (let k = 3 + Math.round(d * 6), t = 0; k > 0 && t < 400; t++) {
+    const x = ri(1, W - 2), y = ri(1, H - 2); if (g[y][x] !== '#') continue;
+    if ((g[y][x - 1] === '.' && g[y][x + 1] === '.' && g[y - 1][x] === '#' && g[y + 1][x] === '#') || (g[y - 1][x] === '.' && g[y + 1][x] === '.' && g[y][x - 1] === '#' && g[y][x + 1] === '#')) { g[y][x] = '.'; k--; }
+  }
+  const open = (x, y) => g[y] && g[y][x] && g[y][x] !== '#';
+  const nbs = (x, y) => DIRS.filter(([dx, dy]) => open(x + dx, y + dy)).length;
+  const inRoom = (x, y) => rooms.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
+  // start in the top-left corner, the exit as far away as can be
+  const sx = 1, sy = 1, dist = bfs(g, sx, sy, () => true);
+  let ex = sx, ey = sy; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dist[y * W + x] > dist[ey * W + ex]) { ex = x; ey = y; }
+  if (dist[ey * W + ex] < 30) return null;
+  // the path to the exit, and the tiles on it that are the only way through
+  const path = []; { let x = ex, y = ey; while (x !== sx || y !== sy) { path.push([x, y]); const [dx, dy] = DIRS.find(([dx, dy]) => dist[(y + dy) * W + x + dx] === dist[y * W + x] - 1); x += dx; y += dy; } path.reverse(); }
+  const cut = cutTiles(g, sx, sy);
+  const straight = (x, y) => (open(x - 1, y) && open(x + 1, y) && !open(x, y - 1) && !open(x, y + 1)) || (open(x, y - 1) && open(x, y + 1) && !open(x - 1, y) && !open(x + 1, y));
+  const cands = path.map((p, i) => [p, i]).filter(([[x, y], i]) => cut.has(y * W + x) && straight(x, y) && i > 4 && i < path.length - 3 && !inRoom(x, y));
+  const ng = n === 0 ? 1 : Math.min(4, 2 + Math.floor(n / 3));
+  const gates = [];
+  for (let k = 0; k < ng; k++) {
+    const want = Math.floor(path.length * (k + 1) / (ng + 1));
+    let best = null; for (const c of cands) if ((!gates.length || c[1] > gates[gates.length - 1][1] + 3) && (!best || Math.abs(c[1] - want) < Math.abs(best[1] - want))) best = c;
+    if (!best) return null; gates.push(best);
+  }
+  // which stretch (region) each tile belongs to: how many gates stand between it and the start
+  const reg = new Int8Array(W * H).fill(-1);
+  for (let r = 0; r <= ng; r++) {
+    const blocked = new Set(gates.slice(r).map(([[x, y]]) => y * W + x));
+    const dd = bfs(g, sx, sy, (x, y) => !blocked.has(y * W + x));
+    for (let i = 0; i < W * H; i++) if (dd[i] >= 0 && reg[i] < 0) reg[i] = r;
+  }
+  // gate kinds: the new friend's obstacle right after its cage; friends you already have before it
+  const cageR = fresh == null ? -1 : n === 0 ? 0 : 1;
+  const tileOf = (f) => FRIENDS[f].tile;
+  const later = fresh == null ? owned : [...owned, fresh];
+  let bag = []; const draw = (from) => { if (!bag.length) bag = shuffle(from.slice()); return bag.pop(); };
+  gates.forEach(([[x, y]], i) => {
+    g[y][x] = fresh != null && i === cageR ? tileOf(fresh) : i < cageR ? tileOf(draw(owned)) : tileOf(draw(later));
+  });
+  // dead ends, by region, farthest first
+  const ends = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === '.' && nbs(x, y) === 1 && !(x === sx && y === sy) && !(x === ex && y === ey)) ends.push([x, y]);
+  shuffle(ends);
+  const used = new Set();
+  const takeEnd = (ok) => { const i = ends.findIndex(([x, y]) => ok(reg[y * W + x]) && !used.has(y * W + x)); if (i < 0) return null; const e = ends.splice(i, 1)[0]; used.add(e[1] * W + e[0]); return e; };
+  // the cage
+  let cage = null;
+  if (fresh != null) {
+    const e = takeEnd((r) => r === cageR); if (!e) return null;
+    g[e[1]][e[0]] = 'c'; cage = { x: e[0], y: e[1], friend: fresh, cost: 1 + Math.floor(n / 2) };
+  }
+  const cageCost = cage ? cage.cost : 0, exitCost = 2 + Math.floor(n / 3);
+  // keys: the cage's keys before the cage; the exit's anywhere. Some dead ends get an obstacle at their mouth
+  const guard = (x, y, from) => {
+    if (!from.length || R() > 0.35 + d * 0.35) return;
+    let px = x, py = y, prev = -1;
+    for (let s = 0; s < 12; s++) {
+      const nx = DIRS.map(([dx, dy]) => [px + dx, py + dy]).filter(([qx, qy]) => open(qx, qy) && qy * W + qx !== prev);
+      if (nx.length !== 1) return;
+      const [qx, qy] = nx[0]; if (nbs(qx, qy) !== 2 || inRoom(qx, qy) || g[qy][qx] !== '.') break;
+      prev = py * W + px; px = qx; py = qy;
+    }
+    if ((px !== x || py !== y) && g[py][px] === '.' && nbs(px, py) === 2) g[py][px] = tileOf(pick(from));
   };
-  // the start is the leftmost room; the exit room the one farthest from it, joined by one corridor only
-  rooms.sort((a, b) => a.cx - b.cx);
-  const start = rooms[0];
-  const far = rooms.slice(1).reduce((m, r) => (Math.hypot(r.cx - start.cx, r.cy - start.cy) > Math.hypot(m.cx - start.cx, m.cy - start.cy) ? r : m));
-  const others = rooms.filter((r) => r !== far);
-  for (let i = 1; i < others.length; i++) {   // a chain through the rooms, then a few loops
-    const prev = others.slice(0, i).reduce((m, r) => (Math.hypot(r.cx - others[i].cx, r.cy - others[i].cy) < Math.hypot(m.cx - others[i].cx, m.cy - others[i].cy) ? r : m));
-    carve(prev, others[i], R() < 0.25);
+  for (let k = 0; k < cageCost; k++) { const e = takeEnd((r) => r <= cageR); if (!e) return null; g[e[1]][e[0]] = 'k'; guard(e[0], e[1], owned); }
+  for (let k = 0; k < exitCost; k++) { const e = takeEnd((r) => r >= 0) || null; if (!e) return null; g[e[1]][e[0]] = 'k'; guard(e[0], e[1], later); }
+  // water, rotten boards, graves in the rooms
+  for (const r of rooms) {
+    if (R() < 0.4) for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (g[y][x] === '.' && R() < 0.8) g[y][x] = '~';
+    for (let y = r.y0 + 1; y < r.y1; y++) for (let x = r.x0 + 1; x < r.x1; x++) if (g[y][x] === '.' && R() < 0.3) g[y][x] = 'o';
   }
-  for (let i = 0; i < 2 + Math.round(d * 3); i++) carve(pick(others), pick(others), false);
-  const near = others.reduce((m, r) => (Math.hypot(r.cx - far.cx, r.cy - far.cy) < Math.hypot(m.cx - far.cx, m.cy - far.cy) ? r : m));
-  // the exit room: walled off, then one corridor in; the door stands where that corridor meets the room
-  const inFar = (x, y) => x >= far.x && x < far.x + far.w && y >= far.y && y < far.y + far.h;
-  for (let y = far.y - 1; y <= far.y + far.h; y++) for (let x = far.x - 1; x <= far.x + far.w; x++) if (!inFar(x, y) && g[y] && g[y][x] !== undefined && g[y][x] !== '#') g[y][x] = '#';
-  carve(near, far, false);
-  let door = null;
-  for (let y = far.y - 1; y <= far.y + far.h && !door; y++) for (let x = far.x - 1; x <= far.x + far.w; x++) if (!inFar(x, y) && g[y][x] === ',') {
-    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inFar(x + dx, y + dy)); if (nb) { door = [x, y]; break; }
-  }
-  if (!door) return null;
-  g[door[1]][door[0]] = 'D';
-  // water in some rooms, rotten boards in some corridors, obstacles (graves, pillars) in rooms
-  for (const r of others.slice(1)) {
-    if (R() < 0.35 + d * 0.2) { const w = ri(2, r.w), h = ri(2, r.h), x = r.x + ri(0, r.w - w), y = r.y + ri(0, r.h - h); for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) g[yy][xx] = '~'; }
-    for (let k = ri(0, 3); k > 0; k--) { const x = r.x + ri(1, Math.max(1, r.w - 2)), y = r.y + ri(1, Math.max(1, r.h - 2)); if (g[y][x] === '.') g[y][x] = 'o'; }
-  }
-  const corr = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === ',') corr.push([x, y]);
-  for (let k = Math.round(2 + d * 6); k > 0 && corr.length; k--) { const [x, y] = pick(corr); for (let s = 0; s < ri(2, 4); s++) { const xx = x + (R() < 0.5 ? s : 0), yy = y + (R() < 0.5 ? 0 : s); if (g[yy] && g[yy][xx] === ',') g[yy][xx] = 'g'; } }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === ',') g[y][x] = '.';
-  // start, exit, key, notes
-  g[start.cy][start.cx] = 'S';
-  g[far.cy][far.cx] = 'E';
-  const dist = bfs(g, start.cx, start.cy, false);
-  const keyRoom = others.slice(1).filter((r) => dist[r.cy * W + r.cx] >= 0).sort((a, b) => dist[b.cy * W + b.cx] - dist[a.cy * W + a.cx])[0];
-  if (!keyRoom) return null;
-  const spot = (r, c) => { for (let t = 0; t < 30; t++) { const x = r.x + ri(0, r.w - 1), y = r.y + ri(0, r.h - 1); if (g[y][x] === '.' || g[y][x] === '~') { g[y][x] = c; return [x, y]; } } return null; };
-  if (!spot(keyRoom, 'k')) return null;
+  const corr = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === '.' && !inRoom(x, y) && !(x === sx && y === sy)) corr.push([x, y]);
+  for (let k = Math.round(3 + d * 8); k > 0 && corr.length; k--) { const [x, y] = corr.splice(Math.floor(R() * corr.length), 1)[0]; g[y][x] = 'g'; }
+  g[sy][sx] = 'S'; g[ey][ex] = 'E';
+  // notes
   const notes = [];
-  for (const r of [pick(others), pick(others)]) if (spot(r, 'n')) notes.push(pick(NOTES));
-  // the things: more and worse the deeper you go, never near the start
-  const kinds = [['M', 2 + d * 3], ['W', 1 + d * 3], ['T', d > 0.15 ? 1 + d * 2 : 0], ['L', d > 0.3 ? 1 + d * 2 : 0], ['C', d > 0.45 ? 1 + d * 2 : 0], ['P', d > 0.6 ? 1 + d : 0]];
-  const dist2 = bfs(g, start.cx, start.cy, true);
-  const free = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === '.' && dist2[y * W + x] > 9 && !inFar(x, y)) free.push([x, y]);
-  for (const [c, nf] of kinds) for (let k = Math.floor(nf + R() * 0.99); k > 0 && free.length; k--) { const i = Math.floor(R() * free.length), [x, y] = free.splice(i, 1)[0]; g[y][x] = c; }
-  // possible? start reaches the key without the door, and the exit with it
+  for (let k = 0; k < 2; k++) { const e = takeEnd(() => true); if (e) { g[e[1]][e[0]] = 'n'; notes.push(pick(NOTES)); } }
+  // the things: the kinds met so far, each new one at least once; never near the start or the exit
+  const pool = INTRO.slice(0, Math.min(n + 1, INTRO.length)).flat(), fresh2 = INTRO[n] || [];
+  const want = [...fresh2]; for (let k = 3 + Math.round(n * 1.6) - want.length; k > 0; k--) want.push(pick(pool));
+  const free = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if ((g[y][x] === '.' || g[y][x] === 'g') && dist[y * W + x] > 9 && Math.abs(x - ex) + Math.abs(y - ey) > 3) free.push([x, y]);
+  shuffle(free);
+  const run = (x, y) => { let a = 0, b = 0; for (let s = 1; open(x + s, y); s++) a++; for (let s = 1; open(x - s, y); s++) a++; for (let s = 1; open(x, y + s); s++) b++; for (let s = 1; open(x, y - s); s++) b++; return Math.max(a, b); };
+  for (const k of want) {
+    if (k === 'A') {   // the drowned need water: flood a room if there is none
+      let w = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === '~' && dist[y * W + x] > 9) w.push([x, y]);
+      if (!w.length) { const r = rooms.find((r) => dist[r.y0 * W + r.x0] > 9); if (!r) continue; for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (g[y][x] === '.') { g[y][x] = '~'; w.push([x, y]); } }
+      if (!w.length) continue; const [x, y] = pick(w); g[y][x] = 'A'; continue;
+    }
+    const i = free.findIndex(([x, y]) => g[y][x] !== 'A' && 'MWTHLRCAPXIGZBU'.indexOf(g[y][x]) < 0 && (k !== 'R' || run(x, y) >= 4) && (k !== 'G' || nbs(x, y) === 2));
+    if (i < 0) continue; const [x, y] = free.splice(i, 1)[0]; g[y][x] = k;
+  }
   const map = g.map((r) => r.join(''));
-  const a = bfs(g, start.cx, start.cy, false), b = bfs(g, start.cx, start.cy, true);
-  const kp = map.join('').indexOf('k'), ep = map.join('').indexOf('E');
-  if (a[kp] < 0 || b[ep] < 0) return null;
-  const [zh, en] = NAMES[(n - 8) % NAMES.length] || ['深處', 'Deeper'];
-  return { name: zh, en, card: CARDS[(n - 8) % CARDS.length], notes, map, generated: true };
+  if (!solve(map, owned, cage, cageCost + exitCost)) return null;
+  return { name: NAMES[n % NAMES.length], card: CARDS[n % CARDS.length], notes, map, cage, exitCost, keysN: cageCost + exitCost, fresh, intro: fresh2 };
 }
 
-// steps from (sx, sy) to every cell (-1: out of reach); doors pass only when open
-function bfs(g, sx, sy, doorsOpen) {
+// play the floor out: walk where you can, pick up keys, free the friend when you can afford it, until the exit is
+// in reach with every key found
+export function solve(map, owned, cage, need) {
+  const H = map.length, W = map[0].length, powers = new Set(owned.map((f) => FRIENDS[f].tile));
+  let sx = 0, sy = 0, keysTotal = 0; map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'S') { sx = x; sy = y; } if (c === 'k') keysTotal++; }));
+  let held = 0, got = new Set(), freed = !cage;
+  for (let round = 0; round < 20; round++) {
+    const d = bfs(map, sx, sy, (x, y) => { const c = map[y][x]; return c !== 'c' && c !== 'o' && (OBST.indexOf(c) < 0 || powers.has(c)); });
+    let changed = false;
+    map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'k' && d[y * W + x] >= 0 && !got.has(y * W + x)) { got.add(y * W + x); held++; changed = true; } }));
+    if (!freed && DIRS.some(([dx, dy]) => d[(cage.y + dy) * W + cage.x + dx] >= 0) && held >= cage.cost) { freed = true; held -= cage.cost; powers.add(FRIENDS[cage.friend].tile); changed = true; }
+    if (!changed) {
+      let ex = -1; map.forEach((r, y) => { const x = r.indexOf('E'); if (x >= 0) ex = y * W + x; });
+      return freed && got.size === keysTotal && keysTotal === need && d[ex] >= 0;
+    }
+  }
+  return false;
+}
+
+// steps from (sx, sy) to every tile (-1: out of reach), over tiles that are not wall and that ok() allows
+function bfs(g, sx, sy, ok) {
   const H = g.length, W = g[0].length, d = new Int32Array(W * H).fill(-1), q = [sy * W + sx]; d[q[0]] = 0;
   for (let i = 0; i < q.length; i++) {
     const c = q[i], x = c % W, y = (c / W) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy, t = g[ny] && g[ny][nx]; if (!t || t === '#' || t === 'o' || (t === 'D' && !doorsOpen)) continue;
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy, t = g[ny] && g[ny][nx]; if (!t || t === '#' || !ok(nx, ny)) continue;
       const j = ny * W + nx; if (d[j] < 0) { d[j] = d[c] + 1; q.push(j); }
     }
   }
   return d;
+}
+
+// the tiles whose loss would cut the maze in two (articulation points), by Tarjan's walk
+function cutTiles(g, sx, sy) {
+  const H = g.length, W = g[0].length, disc = new Int32Array(W * H).fill(-1), low = new Int32Array(W * H), out = new Set();
+  let time = 0;
+  const visit = (u, parent) => {
+    disc[u] = low[u] = time++; let kids = 0; const x = u % W, y = (u / W) | 0;
+    for (const [dx, dy] of DIRS) {
+      const vx = x + dx, vy = y + dy; if (!g[vy] || !g[vy][vx] || g[vy][vx] === '#') continue; const v = vy * W + vx;
+      if (disc[v] < 0) { kids++; visit(v, u); low[u] = Math.min(low[u], low[v]); if (parent >= 0 && low[v] >= disc[u]) out.add(u); }
+      else if (v !== parent) low[u] = Math.min(low[u], disc[v]);
+    }
+    if (parent < 0 && kids > 1) out.add(u);
+  };
+  visit(sy * W + sx, -1);
+  return out;
 }

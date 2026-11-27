@@ -6,20 +6,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { T } from './world.js?v=2';
-import { COL } from './echo.js?v=2';
+import { T } from './world.js?v=3';
+import { COL } from './echo.js?v=3';
+import { MONSTERS } from './cast.js?v=3';
 
 const WALL_H = 1.2, RAY_Y = 0.12, MAX_RAYS = 4000, MAX_MARKS = 3000;
-// each kind of thing: its model, how tall it stands (in tiles), how high it floats, and its walk / idle / run clips
-export const KINDS = {
-  player: { file: 'grave/character-keeper.glb', h: 0.95 },
-  M: { file: 'quat/Giant.glb', h: 1.7 },
-  W: { file: 'grave/character-zombie.glb', h: 1.0 },
-  T: { file: 'quat/Ghost_Skull.glb', h: 0.75, float: 0.45 },
-  L: { file: 'grave/character-vampire.glb', h: 1.05 },
-  C: { file: 'quat/Demon.glb', h: 1.15 },
-  P: { file: 'quat/Ghost.glb', h: 0.7, float: 0.35 },
-};
+const PLAYER = { file: 'grave/character-keeper.glb', h: 0.95 };
 const PROPS = ['grave/gravestone-cross.glb', 'grave/gravestone-round.glb', 'grave/pillar-obelisk.glb', 'grave/urn-round.glb', 'dungeon/column.glb',
   'dungeon/barrel.glb', 'grave/rocks-tall.glb', 'grave/lantern-candle.glb'];
 
@@ -65,16 +57,17 @@ export class Scene3D {
     return this.models[path];
   }
   // a copy of a model at a height (tiles), its materials turned to reveal-lit ones; with its animation mixer
-  async make(path, h, base = 0) {
+  async make(path, h, base = 0, tint = null) {
     const g = await this.load(path); if (!g) return null;
     const o = SkeletonUtils.clone(g.scene);
-    o.traverse((c) => { if (c.isMesh) { const s = c.material; c.material = this.mat({ map: s.map || null, color: s.color ? s.color.clone() : 0xffffff, vertexColors: !!c.geometry.attributes.color }, base); c.frustumCulled = false; } });
+    o.traverse((c) => { if (c.isMesh) { const s = c.material, col = s.color ? s.color.clone() : new THREE.Color(0xffffff); if (tint != null) col.multiply(new THREE.Color(tint));
+      c.material = this.mat({ map: s.map || null, color: col, vertexColors: !!c.geometry.attributes.color }, base); c.frustumCulled = false; } });
     const box = new THREE.Box3().setFromObject(o), k = h / Math.max(0.01, box.max.y - box.min.y);
     const wrap = new THREE.Group(); o.scale.setScalar(k); o.position.y = -box.min.y * k; wrap.add(o);
     const mixer = new THREE.AnimationMixer(o), clips = g.animations || [];
     const clip = (...names) => clips.find((a) => names.some((n) => a.name.toLowerCase().includes(n)));
     const acts = {};
-    for (const [k2, names] of Object.entries({ idle: ['idle', 'flying_idle', 'static'], walk: ['walk', 'flying_idle'], run: ['run', 'sprint', 'fast_flying', 'walk'], crouch: ['crouch', 'walk'] })) {
+    for (const [k2, names] of Object.entries({ idle: ['idle', 'flying_idle', 'static'], walk: ['walk', 'flying_idle'], run: ['run', 'sprint', 'fast_flying', 'walk'], crouch: ['crouch', 'walk'], act: ['attack-melee-right', 'punch', 'headbutt', 'weapon', 'pick-up', 'jump'] })) {
       const c = clip(...names); if (c) acts[k2] = mixer.clipAction(c);
     }
     wrap.userData = { mixer, acts, cur: null };
@@ -82,10 +75,15 @@ export class Scene3D {
     return wrap;
   }
   play(o, name) {
-    const d = o && o.userData; if (!d || !d.acts) return; const a = d.acts[name] || d.acts.idle; if (!a || d.cur === a) return;
+    const d = o && o.userData; if (!d || !d.acts) return; if (d.busy > performance.now()) return;
+    const a = d.acts[name] || d.acts.idle; if (!a || d.cur === a) return;
     a.reset().fadeIn(0.2).play(); if (d.cur) d.cur.fadeOut(0.2); d.cur = a;
   }
-  async build(world, reveal, floorImg, things, keys) {
+  // a one-off action (a friend breaking something), then back to whatever comes next
+  act(o) { const d = o && o.userData; if (!d || !d.acts || !d.acts.act) return; d.busy = 0; this.play(o, 'act'); d.busy = performance.now() + 800; }
+  // the way a one-tile barrier should face: across the corridor it stands in
+  across(i) { const c = this.world.cells, open = (j) => c[j] !== 1 && c[j] !== undefined; return open(i - 1) || open(i + 1) ? Math.PI / 2 : 0; }
+  async build(world, reveal, floorImg, things, keys, extra = {}) {
     const S = this.scene; for (const c of [...S.children]) S.remove(c);
     this.world = world;
     this.revealTex = new THREE.CanvasTexture(reveal); this.revealTex.minFilter = this.revealTex.magFilter = THREE.LinearFilter;
@@ -108,6 +106,41 @@ export class Scene3D {
     tile(2, 0.02, this.mat({ color: 0x2a4a66, transparent: true, opacity: 0.9 }));
     tile(5, 0.015, this.mat({ color: 0x5a4030 }));
     tile(3, 0.02, this.mat({ color: 0xc9a45a }, 0.08));
+    tile(12, 0.025, this.mat({ color: 0x0c1e30 }));
+    tile(11, 0.03, new THREE.MeshBasicMaterial({ color: 0x000000 }));   // a chasm: no floor at all
+    // the obstacles, one object per tile so a friend can clear it
+    this.tileObjs = new Map();
+    const at = (o, i) => { o.position.set((i % W) + 0.5, 0, Math.floor(i / W) + 0.5); S.add(o); this.tileObjs.set(i, o); };
+    const sealTex = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160; const x = cv.getContext('2d');
+      x.fillStyle = '#3a0e0a'; x.fillRect(0, 0, 128, 160); x.strokeStyle = '#c9a45a'; x.lineWidth = 4; x.strokeRect(8, 8, 112, 144);
+      x.fillStyle = '#e0b860'; x.font = 'bold 84px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('\u5c01', 64, 82);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    for (let i = 0; i < c.length; i++) {
+      if (c[i] === 7) { const g = new THREE.Group(), a = await this.make('dungeon/rocks.glb', 0.75), b = await this.make('grave/rocks.glb', 0.95);
+        if (a) { a.rotation.y = i; g.add(a); } if (b) { b.rotation.y = i * 2.3; b.position.x = 0.12; g.add(b); } at(g, i); }
+      if (c[i] === 8) { const g = new THREE.Group(), m = this.mat({ color: 0x55603a }), cone = new THREE.ConeGeometry(0.05, 0.9, 5);
+        for (let k = 0; k < 14; k++) { const s2 = new THREE.Mesh(cone, m); s2.position.set(Math.sin(k * 2.4) * 0.35, 0.35, Math.cos(k * 3.7) * 0.35); s2.rotation.set(Math.sin(k) * 0.9, 0, Math.cos(k * 1.3) * 0.9); g.add(s2); }
+        at(g, i); }
+      if (c[i] === 9) { const g = new THREE.Group(), m = this.mat({ color: 0x8c8c94 }, 0.04), bar = new THREE.CylinderGeometry(0.035, 0.035, 1.15, 6);
+        for (let k = 0; k < 6; k++) { const s2 = new THREE.Mesh(bar, m); s2.position.set(-0.42 + k * 0.17, 0.57, 0); g.add(s2); }
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 0.06), m); rail.position.y = 0.95; g.add(rail); const r2 = rail.clone(); r2.position.y = 0.2; g.add(r2);
+        g.rotation.y = this.across(i); at(g, i); }
+      if (c[i] === 10) { const g = new THREE.Group(), pl = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.0), this.mat({ map: sealTex, side: THREE.DoubleSide }, 0.3));
+        pl.position.y = 0.6; g.add(pl); g.rotation.y = this.across(i); at(g, i); }
+    }
+    // the cage, with a friend in it
+    this.cageObjs = [];
+    for (const cg of world.cages) {
+      const g = new THREE.Group(), m = this.mat({ color: 0x9a8a70 }, 0.06), bar = new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5);
+      for (let k = 0; k < 16; k++) { const side = k >> 2, t = (k & 3) / 3 - 0.5, s2 = new THREE.Mesh(bar, m); s2.position.set(side < 2 ? t * 0.84 : (side === 2 ? -0.42 : 0.42), 0.55, side < 2 ? (side ? 0.42 : -0.42) : t * 0.84); g.add(s2); }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.9), m); top.position.y = 1.1; g.add(top);
+      g.position.set(cg.x / T, 0, cg.y / T); S.add(g);
+      const f = extra.cageFriend ? await this.make(extra.cageFriend.file, 0.8, 0.12) : null; if (f) { f.position.copy(g.position); S.add(f); }
+      this.cageObjs.push({ i: cg.i, bars: g, friend: f });
+    }
+    // friends already with you
+    this.partyObjs = [];
+    for (const f of extra.party || []) { const o = await this.make(f.file, 0.8, 0.1); if (o) { S.add(o); this.partyObjs.push(o); } }
     this.doors = [];
     for (let i = 0; i < c.length; i++) if (c[i] === 4) { const d = new THREE.Mesh(box, this.mat({ color: 0x4a2a1a })); d.position.set((i % W) + 0.5, WALL_H / 2, Math.floor(i / W) + 0.5); d.userData.i = i; S.add(d); this.doors.push(d); }
     // graves and pillars where the map has 'o'
@@ -117,8 +150,9 @@ export class Scene3D {
     this.keyObjs = [];
     for (const k of keys) { const o = await this.make('dungeon/key.glb', 0.35, 0.25); if (o) { o.position.set(k.x / T, 0.35, k.y / T); S.add(o); this.keyObjs.push([k, o]); } }
     // the player and the things
-    this.player = await this.make(KINDS.player.file, KINDS.player.h, 0.18); S.add(this.player);
-    for (const m of things) { const K = KINDS[m.kind]; m.obj = await this.make(K.file, K.h * (m.scale || 1)); if (m.obj) S.add(m.obj); }
+    this.player = await this.make(PLAYER.file, PLAYER.h, 0.18); S.add(this.player);
+    await Promise.all(things.map((m) => this.addThing(m)));
+    this.load(MONSTERS.b.file);
     // echoes: lines, glowing heads, wall strokes
     const lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     this.rayGeo = new THREE.BufferGeometry(); this.rayPos = new Float32Array(MAX_RAYS * 12); this.rayCol = new Float32Array(MAX_RAYS * 12);
@@ -136,6 +170,13 @@ export class Scene3D {
     // stones in flight
     this.stoneObjs = [];
   }
+  async addThing(m) { const K = MONSTERS[m.kind]; m.obj = await this.make(K.file, K.h * (m.scale || 1), 0, K.tint ?? null); if (m.obj && !m.gone) this.scene.add(m.obj); }
+  removeThing(m) { m.gone = true; if (m.obj) this.scene.remove(m.obj); }
+  clearTile(i) { const o = this.tileObjs.get(i); if (o) { this.scene.remove(o); this.tileObjs.delete(i); } }
+  // a cage opens: the bars go, the friend inside joins the line behind you
+  freeFriend(i) { const c = this.cageObjs.find((o) => o.i === i); if (!c) return; this.scene.remove(c.bars); if (c.friend) { this.partyObjs.push(c.friend); this.act(c.friend); } }
+  // a friend at work
+  partyAct(k) { this.act(this.partyObjs[k]); }
   openDoor(i) { const d = this.doors.find((o) => o.userData.i === i); if (d) this.scene.remove(d); }
   draw(dt, st) {
     const { P, things, echoes, stones, face } = st, w = this.world;
@@ -146,10 +187,15 @@ export class Scene3D {
       this.play(this.player, P.moving ? (P.sneak ? 'crouch' : 'walk') : 'idle');
       this.player.userData.mixer.update(dt * (P.sneak ? 0.6 : 1)); this.player.visible = !P.dead;
     }
+    (st.followers || []).forEach((f, i) => { const o = this.partyObjs[i]; if (!o) return;
+      const dx = f.x / T - o.position.x, dz = f.y / T - o.position.z; o.position.set(f.x / T, 0, f.y / T);
+      if (Math.abs(dx) + Math.abs(dz) > 0.002) o.rotation.y = Math.atan2(dx, dz);
+      this.play(o, Math.abs(dx) + Math.abs(dz) > 0.002 ? 'walk' : 'idle'); o.userData.mixer.update(dt); });
+    for (const c of this.cageObjs) if (c.friend && !this.partyObjs.includes(c.friend)) c.friend.userData.mixer.update(dt);
     for (const m of things) {
-      const o = m.obj; if (!o) continue; const K = KINDS[m.kind];
+      const o = m.obj; if (!o) continue; const K = MONSTERS[m.kind];
       const dx = m.x - (m.px ?? m.x), dy = m.y - (m.py ?? m.y); m.px = m.x; m.py = m.y;
-      o.position.set(m.x / T, (K.float || 0) + (K.float ? Math.sin(performance.now() / 400 + m.x) * 0.06 : 0), m.y / T);
+      o.position.set(m.x / T, (m.fy ?? K.float ?? 0) + (K.float ? Math.sin(performance.now() / 400 + m.x) * 0.06 : 0), m.y / T);
       if (Math.abs(dx) + Math.abs(dy) > 0.01) o.rotation.y = Math.atan2(dx, dy);
       const sp = Math.hypot(dx, dy) / Math.max(dt, 1e-3);
       this.play(o, sp > 60 ? 'run' : sp > 5 ? 'walk' : 'idle'); o.userData.mixer.update(dt);

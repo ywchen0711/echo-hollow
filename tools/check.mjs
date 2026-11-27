@@ -1,19 +1,14 @@
-// node tools/check.mjs - every level: rows the same length, the exit reachable from the start (doors open once a key
-// is reachable), every note, key and thing on a reachable tile.
-import { LEVELS } from '../js/levels.js';
-let bad = 0;
-LEVELS.forEach((lv, li) => {
-  const m = lv.map, w = m[0].length;
-  m.forEach((r, y) => { if (r.length !== w) { console.log(`L${li + 1} row ${y} is ${r.length} wide, not ${w}`); bad++; } });
-  const at = (x, y) => (m[y] && m[y][x]) || '#';
-  let s; m.forEach((r, y) => { const x = r.indexOf('S'); if (x >= 0) s = [x, y]; });
-  const reach = (doors) => { const seen = new Set([s + '']), q = [s];
-    while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, c = at(nx, ny), k = nx + ',' + ny;
-      if (seen.has(k) || c === '#' || c === ' ' || (c === 'D' && !doors)) continue; seen.add(k); q.push([nx, ny]); } } return seen; };
-  let r = reach(false); const keys = []; m.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'k') keys.push(x + ',' + y); }));
-  if (keys.some((k) => r.has(k))) r = reach(true);
-  const need = []; m.forEach((row, y) => [...row].forEach((c, x) => { if ('EnkMW'.includes(c)) need.push([c, x, y]); }));
-  for (const [c, x, y] of need) if (!r.has(x + ',' + y)) { console.log(`L${li + 1}: ${c} at ${x},${y} not reachable`); bad++; }
-  const notes = need.filter((n) => n[0] === 'n').length; if (notes !== lv.notes.length) console.log(`L${li + 1}: ${notes} note tiles, ${lv.notes.length} notes`);
-});
-console.log(bad ? `${bad} problems` : 'all levels fine');
+// node tools/check.mjs [runs] - builds every floor of many runs and reports failures, sizes and timings
+import { generate, friendOrder } from '../js/gen.js';
+const runs = +(process.argv[2] || 30), TOTAL = 10; let bad = 0, slow = 0;
+for (let r = 0; r < runs; r++) {
+  const seed = 1000 + r * 7777, order = friendOrder(seed);
+  for (let n = 0; n < TOTAL; n++) {
+    const t = Date.now();
+    try { const lv = generate(n, TOTAL, seed, order); const ms = Date.now() - t; if (ms > 300) slow++;
+      if (r === 0) { const c = {}; lv.map.join('').split('').forEach((ch) => { if (/[A-Zrvbqxwkc]/.test(ch)) c[ch] = (c[ch] || 0) + 1; });
+        console.log(`floor ${n + 1}: ${lv.map[0].length}x${lv.map.length} keys ${lv.keysN} cage ${lv.cage ? lv.cage.cost : '-'} exit ${lv.exitCost} ${ms}ms`, JSON.stringify(c)); }
+    } catch (e) { bad++; console.log('run', r, 'floor', n + 1, e.message); }
+  }
+}
+console.log(bad ? `${bad} floors failed` : `all ${runs * TOTAL} floors fine`, slow ? `(${slow} slow)` : '');
