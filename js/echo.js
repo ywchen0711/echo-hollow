@@ -1,7 +1,7 @@
 // Sound made visible: every noise sends out rays that fly, bounce off walls and fade. A ray draws a short bright
 // streak behind its head; where heads pass they leave a little light on the reveal map, through which the painted
 // floor shows for a moment.
-import { T } from './world.js?v=5';
+import { T } from './world.js?v=6';
 
 const COL = { white: [232, 226, 214], blue: [90, 160, 230], red: [210, 40, 36], gold: [230, 186, 92] };
 const MAX = 4000;

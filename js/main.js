@@ -4,14 +4,14 @@
 // A run is ten floors of random maze. Each floor hides keys; keys open the cages your friends are locked in, and the
 // exit. Every friend gets you past one kind of obstacle. Fifteen kinds of thing hunt you, each in its own way.
 // The world is simulated on a flat grid (world.js, echo.js) and shown in 3D (scene3d.js).
-import { ENDING } from './levels.js?v=5';
-import { generate, friendOrder, OBST } from './gen.js?v=5';
-import { World, T, SOLID } from './world.js?v=5';
-import { Echoes } from './echo.js?v=5';
-import { Audio } from './audio.js?v=5';
-import { Scene3D } from './scene3d.js?v=5';
-import { FRIENDS, MONSTERS } from './cast.js?v=5';
-import { L, LANG, setLang, applyStatic } from './i18n.js?v=5';
+import { ENDING } from './levels.js?v=6';
+import { generate, friendOrder, OBST } from './gen.js?v=6';
+import { World, T, SOLID, HEIGHT } from './world.js?v=6';
+import { Echoes } from './echo.js?v=6';
+import { Audio } from './audio.js?v=6';
+import { Scene3D } from './scene3d.js?v=6';
+import { FRIENDS, MONSTERS } from './cast.js?v=6';
+import { L, LANG, setLang, applyStatic } from './i18n.js?v=6';
 const tr = (zh, en) => (LANG === 'en' ? en : zh);
 
 const $ = (id) => document.getElementById(id);
@@ -48,13 +48,14 @@ async function loadArt() {
 // ---------------------------------------------------------------- input
 const keys = new Set(); let touchMove = { x: 0, y: 0 }, sneakToggle = false, yaw = 0, pitch = 0;
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space') { act('clap'); e.preventDefault(); } if (e.code === 'KeyE') act('throw'); anyKey(); });
+addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space') { act('jump'); e.preventDefault(); } if (e.code === 'KeyQ' || e.code === 'KeyC') act('clap'); if (e.code === 'KeyE') act('throw'); anyKey(); });
+addEventListener('contextmenu', (e) => { if (mode === 'play') { e.preventDefault(); act('clap'); } });
 addEventListener('keyup', (e) => keys.delete(e.code));
 const look = (dx, dy) => { yaw += dx; pitch = Math.max(-0.7, Math.min(0.5, pitch - dy)); };
 // the mouse looks around once the view has it (a click); a click after that throws a stone
 $('view').addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse' || mode !== 'play') return;
-  if (document.pointerLockElement !== $('view')) { try { const r = $('view').requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) {} } else act('throw');
+  if (document.pointerLockElement !== $('view')) { try { const r = $('view').requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) {} } else if (e.button === 0) act('throw');
 });
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === $('view')) look(e.movementX * 0.0024, e.movementY * 0.0024); });
 { // on a phone, dragging the view turns you
@@ -83,32 +84,34 @@ const RS = 4;   // the reveal map is a quarter of the world's resolution
 
 // how each kind of thing behaves: speeds (wandering, hunting), how well it hears (ear), and its manner
 const KIND = {
-  M: { hunt: 46, ear: 0.7, sleeps: 1 },                  // a sleeper: still until it hears, hunts, then sleeps again
-  W: { wander: 20, hunt: 46, ear: 0.9 },                    // a wanderer
-  T: { wander: 24, hunt: 28, ear: 1.4, stalker: 1, fly: 1 }, // a stalker: slow, never stops, hears even soft steps
-  H: { wander: 14, hunt: 60, ear: 0.85, hound: 1 },        // a hound: runs at what it hears, then follows your scent
-  L: { ear: 1.1, screamer: 1 },                          // a screamer: never moves; screams what it hears to all near
-  R: { patrol: 30, deaf: 1 },                             // a warden: walks its corridor back and forth, hears nothing
-  C: { hunt: 125, ear: 1, charger: 1 },                 // a charger: winds up, then rushes straight at the sound
-  A: { wander: 22, hunt: 76, ear: 1.3, water: 1 },        // the drowned: only in water, fast there
-  P: { wander: 34, hunt: 60, ear: 0.55, fly: 1 },          // wisps, in packs: quick, deaf to all but loud noise
-  X: { hunt: 54, ear: 0.9, dropper: 1 },                    // a dropper: hangs overhead, drops on what makes noise below
-  I: { wander: 22, hunt: 48, ear: 0.9, mimic: 1, silent: 1 }, // a mimic: walks silently, makes your footsteps elsewhere
-  G: { ear: 1, lurker: 1, fly: 1 },                       // a lurker: lunges at any noise right beside it
-  Z: { hunt: 26, deaf: 1, shade: 1, silent: 1 },          // a shade: comes while you are quiet, freezes when you are not
-  B: { ear: 1.1, brood: 1 },                              // a brood: lets loose crawlers at what it hears
-  U: { hunt: 18, ear: 1.2, burrow: 1 },                   // a burrower: digs through walls towards sound
-  b: { hunt: 72, ear: 1, crawler: 1 },                    // a brood's crawler: fast, short-lived
+  M: { hunt: 34, ear: 0.7, sleeps: 1 },                       // a sleeper: wakes at noise, plods after it, sleeps again
+  W: { wander: 18, hunt: 38, ear: 0.9 },                      // a ghoul: shuffles about
+  K: { wander: 24, hunt: 44, lantern: 1, deaf: 1 },           // a lantern bearer: deaf, but sees what its light falls on
+  H: { wander: 18, hunt: 92, ear: 0.85, hound: 1 },           // a hound: very fast; no water, no climbing, loves stones
+  T: { wander: 20, hunt: 24, ear: 1.4, stalker: 1, fly: 1 },  // a stalker: very slow, never stops, floats
+  R: { patrol: 28, deaf: 1 },                                 // a warden: walks its corridor back and forth
+  L: { ear: 1.1, screamer: 1 },                               // a screamer: never moves; screams to all near
+  A: { wander: 22, hunt: 70, ear: 1.3, water: 1 },            // the drowned: only in water
+  C: { hunt: 150, ear: 1, charger: 1 },                       // a charger: terribly fast, dazed when it hits a wall
+  X: { hunt: 80, ear: 0.9, dropper: 1 },                      // a dropper: fast once down, but lands on its back
+  P: { wander: 34, hunt: 78, ear: 0.55, fly: 1, wisp: 1 },    // wisps: fast, but a clap close by bursts them
+  G: { ear: 1, lurker: 1, fly: 1 },                           // a lurker: lunges at any noise right beside it
+  I: { wander: 22, hunt: 42, ear: 0.9, mimic: 1, silent: 1 }, // a mimic: silent itself, makes your footsteps elsewhere
+  B: { ear: 1.1, brood: 1 },                                  // a brood: lets loose crawlers
+  Z: { hunt: 22, deaf: 1, shade: 1, silent: 1 },              // a shade: creeps while you are quiet
+  U: { hunt: 15, ear: 1.2, burrow: 1 },                       // a burrower: digs through walls towards sound
+  b: { hunt: 84, ear: 1, crawler: 1 },                        // a crawler: fast, but stamped flat or drowned easily
 };
-const ground = (c) => !SOLID[c] && c !== 11 && c !== 12;
+const ground = (c) => !SOLID[c] && c !== 11 && c !== 12 && c !== 14 && c !== 15;   // no chasms, deep water or crates
+const dry = (c) => ground(c) && c !== 2;
 const flying = (c) => !SOLID[c];
 const wet = (c) => c === 2 || c === 12;
 const has = (tile) => party.some((f) => FRIENDS[f].tile === tile);
-const playerPass = (c) => !SOLID[c] && (c !== 11 || has('x')) && (c !== 12 || has('w'));
+const playerPass = (c) => !SOLID[c] && (c !== 11 || has('x')) && (c !== 12 || has('w')) && HEIGHT[c] <= P.z + 0.12;   // a crate only from above
 
 function spawn(kind, x, y, extra = {}) {
   const K = KIND[kind], m = { kind, x, y, hx: x, hy: y, tx: x, ty: y, path: null, pathT: 0, stepT: Math.random(), breathT: Math.random() * 3, idle: 0, cool: 0, dash: 0,
-    state: K.sleeps ? 'sleep' : K.patrol ? 'patrol' : K.dropper ? 'hang' : K.wander ? 'wander' : 'still', pass: K.water ? wet : K.fly || K.burrow ? flying : ground, ...extra };
+    state: K.sleeps ? 'sleep' : K.patrol ? 'patrol' : K.dropper ? 'hang' : K.wander ? 'wander' : 'still', pass: K.water ? wet : K.fly || K.burrow ? flying : K.hound || K.crawler ? dry : ground, ...extra };
   if (K.dropper) m.fy = 1.7;
   if (K.mimic) m.fakeT = 3 + Math.random() * 3;
   if (K.patrol) {   // its beat: the longer straight run through where it stands
@@ -124,7 +127,7 @@ async function startLevel(i, again = false) {
   loading = true; lvIndex = i; lv = floorAt(i);
   const keysHeld = again && P ? P.keys : 0;
   if (!again) { world = new World(lv); party = run.party.slice(); found = 0; seen = new Uint8Array(world.w * world.h); }
-  P = { x: world.start.x, y: world.start.y, walked: 0, cd: 0, scd: 0, dead: false, moving: false, sneak: false, keys: keysHeld, busy: 0 };
+  P = { x: world.start.x, y: world.start.y, z: 0, vz: 0, walked: 0, cd: 0, scd: 0, dead: false, moving: false, sneak: false, keys: keysHeld, busy: 0 };
   // face the way out of the corner you start in
   { const open = [[1, 0], [0, 1], [-1, 0], [0, -1]].find(([dx, dy]) => !SOLID[world.cell(P.x + dx * T, P.y + dy * T)]) || [1, 0]; yaw = Math.atan2(open[1], open[0]); pitch = -0.08; }
   scareT = 6;
@@ -148,8 +151,10 @@ function hud() {
 function noise(x, y, loud, mine = true) {
   if (mine) lastNoise = T0;
   for (const m of things) {
-    const K = KIND[m.kind]; if (K.deaf) continue;
+    const K = KIND[m.kind]; if (K.deaf || m.gone || m.state === 'stuck' || m.state === 'rest') continue;   // dazed, upturned or gone: deaf
     const d = Math.hypot(m.x - x, m.y - y); let r = loud * T * K.ear;
+    if (K.hound && mine && m.distract > 0) continue;   // still busy with the stone
+    if (K.hound && !mine && d < r) m.distract = 7;
     if (K.lurker) r = Math.min(r, T * 2.6); if (K.dropper) r = Math.min(r, T * 3);
     if (d >= r) continue;
     if (K.screamer) { if (m.cool <= 0) scream(m, x, y); continue; }
@@ -167,19 +172,28 @@ function growl(m) { if (KIND[m.kind].silent) return; audio.play(m.kind === 'U' ?
 function scream(m, x, y) {
   m.cool = 6; audio.play('scream', m.x, m.y); echoes.burst(m.x, m.y, 140, 1.6, 'red', 260); view.camShake = 0.4;
   for (const o of things) if (o !== m && Math.hypot(o.x - m.x, o.y - m.y) < T * 14) {
-    const K = KIND[o.kind]; if (K.screamer || K.deaf || K.lurker || K.brood) continue;
+    const K = KIND[o.kind]; if (K.screamer || (K.deaf && !K.lantern) || K.lurker || K.brood) continue;
     if (K.charger) { o.state = 'wind'; o.dash = 0.8; o.tx = x; o.ty = y; } else { if (K.dropper && o.state === 'hang') { o.state = 'drop'; o.dash = 0.4; o.hold = 5; } else o.state = 'hunt'; o.tx = x; o.ty = y; o.path = null; o.idle = 0; }
   }
 }
 function act(k) {
   if (mode !== 'play' || !P || P.dead || loading) return;
-  if (k === 'clap' && P.cd <= 0) { P.cd = 1.2; echoes.burst(P.x, P.y, 150, 1.9); audio.play('clap', P.x, P.y); noise(P.x, P.y, 14); }
+  if (k === 'jump' && P.z <= ground0() + 0.01) { P.vz = 3.3; audio.play('jump', P.x, P.y); }
+  if (k === 'clap' && P.cd <= 0) {
+    P.cd = 1.2; echoes.burst(P.x, P.y, 150, 1.9); audio.play('clap', P.x, P.y); noise(P.x, P.y, 14);
+    for (const m of things) if (KIND[m.kind].wisp && Math.hypot(m.x - P.x, m.y - P.y) < T * 4) {   // wisps burst at a clap
+      view.removeThing(m); echoes.burst(m.x, m.y, 50, 0.9, 'gold', 220); audio.play('pop', m.x, m.y);
+    }
+  }
   if (k === 'throw' && P.scd <= 0) {
     P.scd = 0.8;
     const d = 190 * Math.max(0.4, Math.cos(pitch) + pitch * 0.6);   // look up to throw farther
     stones.push({ x: P.x, y: P.y, vx: Math.cos(yaw) * d / 0.55, vy: Math.sin(yaw) * d / 0.55, t: 0.55 });
     audio.play('step', P.x, P.y, 0.4);
   }
+}
+function ground0() {
+  let h = 0; for (const [dx, dy] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) h = Math.max(h, world.height(P.x + dx, P.y + dy)); return h;
 }
 function hint(text) { if (T0 < hintT) return; hintT = T0 + 4; showNote(text); }
 
@@ -233,15 +247,24 @@ function update(dt) {
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const sneak = keys.has('ShiftLeft') || keys.has('ShiftRight') || sneakToggle, sp = (sneak ? 26 : 58) * Math.min(1, l);
   P.cd -= dt; P.scd -= dt; P.busy -= dt; P.sneak = sneak; P.moving = !P.dead && l > 0.1;
+  // jumping and falling: you land with a thud the things can hear, and on anything small enough to crush
+  { const g0 = ground0();
+    if (P.z > g0 || P.vz > 0) { P.vz -= 9.5 * dt; P.z += P.vz * dt;
+      if (P.z <= g0) { const hard = P.vz < -2.2; P.z = g0; P.vz = 0;
+        if (hard) {
+          for (const m of things) if ((m.kind === 'b' || (m.kind === 'X' && m.state === 'stuck')) && Math.hypot(m.x - P.x, m.y - P.y) < 20) {
+            view.removeThing(m); echoes.burst(m.x, m.y, 60, 1.1, 'gold'); audio.play('squish', m.x, m.y); showNote(tr('踩扁了！', 'Crushed!')); }
+          echoes.burst(P.x, P.y, 40, 1); audio.play('thud', P.x, P.y); noise(P.x, P.y, 3.5); } } }
+    else P.z = g0; }
   if (P.moving) {
     lastFace = { x: mx / (l || 1), y: my / (l || 1) };
-    const ox = P.x, oy = P.y, before = world.cell(P.x, P.y); world.move(P, mx * sp * dt, my * sp * dt, 7, playerPass);
+    const ox = P.x, oy = P.y, before = world.cell(P.x, P.y); world.move(P, mx * sp * dt * (P.z > ground0() ? 1.1 : 1), my * sp * dt * (P.z > ground0() ? 1.1 : 1), 7, playerPass);
     const ahead = world.idx(P.x + lastFace.x * 14, P.y + lastFace.y * 14); if (ahead >= 0 && world.cells[ahead] >= 7) bump(ahead);
     const now = world.cell(P.x, P.y);
     if (now === 11 && before !== 11) { audio.play('jump', P.x, P.y); echoes.burst(P.x, P.y, 20, 0.6); }
     P.walked += Math.hypot(P.x - ox, P.y - oy);
     if (!crumbs.length || Math.hypot(P.x - crumbs[crumbs.length - 1].x, P.y - crumbs[crumbs.length - 1].y) > 5) { crumbs.push({ x: P.x, y: P.y }); if (crumbs.length > 60) crumbs.shift(); }
-    if (P.walked > (sneak ? 26 : 22)) {
+    if (P.walked > (sneak ? 26 : 22) && P.z <= ground0() + 0.01) {
       P.walked = 0; trail.push({ x: P.x, y: P.y, t: T0 }); if (trail.length > 160) trail.shift();
       const c = now;
       if (c === 5) { echoes.burst(P.x, P.y, 90, 1.35); audio.play('creak', P.x, P.y); noise(P.x, P.y, 9); }
@@ -249,11 +272,12 @@ function update(dt) {
       else if (c === 2) { echoes.burst(P.x, P.y, sneak ? 40 : 64, sneak ? 0.8 : 1.2, 'blue'); audio.play('splash', P.x, P.y); noise(P.x, P.y, sneak ? 3.5 : 6.5); }
       else if (c === 11) { /* in the air */ }
       else if (sneak) { echoes.burst(P.x, P.y, 16, 0.5); audio.play('step', P.x, P.y, 0.35); noise(P.x, P.y, 0.8); }
+      else if (HEIGHT[c]) { echoes.burst(P.x, P.y, 24, 0.8); audio.play('creak', P.x, P.y, 0.5); noise(P.x, P.y, 2.5); }
       else { echoes.burst(P.x, P.y, 32, 0.95); audio.play('step', P.x, P.y); noise(P.x, P.y, 3); }
     }
   }
   audio.listener = { x: P.x, y: P.y };
-  for (const k of world.keys) if (!k.got && Math.hypot(k.x - P.x, k.y - P.y) < 14) {
+  for (const k of world.keys) if (!k.got && Math.hypot(k.x - P.x, k.y - P.y) < 14 && P.z >= (k.z || 0) - 0.2) {
     k.got = true; P.keys++; found++; audio.play('key', P.x, P.y); echoes.burst(k.x, k.y, 40, 0.8, 'gold'); hud();
     showNote(found === lv.keysN ? tr('這一層的鑰匙全找到了。', 'Every key on this floor found.') : tr(`找到鑰匙（${found}／${lv.keysN}）`, `A key (${found}/${lv.keysN})`));
   }
@@ -282,7 +306,8 @@ function update(dt) {
       const fx2 = (m.x - P.x) / dp, fy2 = (m.y - P.y) / dp;
       if (fx2 * Math.cos(yaw) + fy2 * Math.sin(yaw) > 0.6) { scareT = 22; m.glow = 1.1; audio.play('sting', m.x, m.y); view.camShake = 0.35; flash = 0.15; }
     }
-    if (dp < reach && !P.dead && m.state !== 'hang' && !(m.fy > 0.6)) die(m);
+    const high = P.z > 0.35 && !K.fly && !K.burrow;
+    if (dp < reach && !P.dead && !high && m.state !== 'hang' && m.state !== 'drop' && m.state !== 'rest' && m.state !== 'stuck' && !(m.fy > 0.6)) die(m);
   }
   things = things.filter((m) => !m.gone);
   audio.tick(fear); scareT -= dt;
@@ -321,13 +346,25 @@ function thing(m, K, dt, dp) {
     return;
   }
   if (K.crawler) { m.life -= dt; if (m.life <= 0) { view.removeThing(m); return; } }
+  if (K.hound) m.distract = (m.distract || 0) - dt;
+  if (K.lantern) {   // its light shows the place around it, and you, if you stand in it
+    rv.globalAlpha = 0.09; rv.drawImage(dot, m.x / RS - 18, m.y / RS - 18, 36, 36); rv.globalAlpha = 1;
+    if (dp < T * 2.3 && !P.dead && m.cool <= 0) {
+      m.cool = 9; audio.play('scream', m.x, m.y); echoes.burst(m.x, m.y, 120, 1.5, 'red', 240); view.camShake = 0.4; m.glow = 1;
+      showNote(tr('提燈人看見你了！', 'The Lantern Bearer sees you!'));
+      for (const o of things) if (o !== m && Math.hypot(o.x - m.x, o.y - m.y) < T * 11) { const K2 = KIND[o.kind]; if (K2.deaf || K2.screamer || K2.lurker || K2.brood) continue;
+        if (K2.charger) { o.state = 'wind'; o.dash = 0.8; } else o.state = o.state === 'hang' ? 'drop' : 'hunt'; if (o.state === 'drop') { o.dash = 0.4; o.hold = 5; } o.tx = P.x; o.ty = P.y; o.path = null; o.idle = 0; }
+      m.state = 'hunt'; m.tx = P.x; m.ty = P.y; m.path = null;
+    }
+  }
   if (K.charger) {
     if (m.state === 'wind') { m.dash -= dt; if (m.dash <= 0) { m.state = 'dash'; m.dash = 1.4; const d = Math.hypot(m.tx - m.x, m.ty - m.y) || 1; m.vx = (m.tx - m.x) / d; m.vy = (m.ty - m.y) / d; } }
     else if (m.state === 'dash') {
       m.dash -= dt; const ox = m.x, oy = m.y; world.move(m, m.vx * K.hunt * dt, m.vy * K.hunt * dt, 8, m.pass);
       m.stepT -= dt * 3; if (m.stepT <= 0) { m.stepT = 0.5; echoes.burst(m.x, m.y, 24, 0.7, 'red', 200); audio.play('monsterstep', m.x, m.y); }
-      if (m.dash <= 0 || Math.hypot(m.x - ox, m.y - oy) < 0.5) { m.state = 'rest'; m.dash = 2; audio.play('thud', m.x, m.y); }
-    } else if (m.state === 'rest') { m.dash -= dt; if (m.dash <= 0) m.state = 'still'; }
+      if (Math.hypot(m.x - ox, m.y - oy) < 0.5) { m.state = 'rest'; m.dash = 3; m.lit = 0.7; audio.play('thud', m.x, m.y); echoes.burst(m.x, m.y, 50, 1, 'gold'); view.camShake = 0.2; }   // into a wall: dazed
+      else if (m.dash <= 0) { m.state = 'rest'; m.dash = 1; }
+    } else if (m.state === 'rest') { m.dash -= dt; if (m.dash <= 0) { m.state = 'still'; m.lit = 0; } }
     return;
   }
   if (K.lurker) {
@@ -353,9 +390,11 @@ function thing(m, K, dt, dp) {
   }
   if (K.dropper) {
     if (m.state === 'hang') { m.fy = Math.min(1.7, (m.fy || 0) + dt * 1.2); return; }
-    if (m.state === 'drop') { m.dash -= dt; m.fy = Math.max(0, 1.7 * m.dash / 0.4); if (m.dash <= 0) { m.fy = 0; m.state = 'hunt'; audio.play('thud', m.x, m.y); echoes.burst(m.x, m.y, 30, 0.8, 'red'); } return; }
+    if (m.state === 'drop') { m.dash -= dt; m.fy = Math.max(0, 1.7 * m.dash / 0.4); if (m.dash <= 0) { m.fy = 0; m.state = 'stuck'; m.dash = 2; m.flip = true; m.lit = 0.6; audio.play('thud', m.x, m.y); echoes.burst(m.x, m.y, 30, 0.8, 'red'); } return; }
+    if (m.state === 'stuck') { m.dash -= dt; if (m.dash <= 0) { m.state = 'hunt'; m.flip = false; m.lit = 0; m.hold = 4; } return; }   // on its back: jump on it
     m.hold -= dt; if (m.hold <= 0) { m.state = 'hang'; return; }
   }
+  if (K.crawler && wet(world.cell(m.x, m.y))) { view.removeThing(m); echoes.burst(m.x, m.y, 20, 0.6, 'blue'); audio.play('splash', m.x, m.y); return; }
   if (K.mimic) { m.fakeT -= dt; if (m.fakeT <= 0) { m.fakeT = 2.5 + Math.random() * 4; echoes.burst(m.x, m.y, 32, 0.95); audio.play('step', m.x, m.y); } }
   // the rest wander, hunt what they heard, and give up after a while
   if (K.stalker && m.state !== 'hunt') {   // it drifts after you, never quite losing the thread
@@ -365,8 +404,9 @@ function thing(m, K, dt, dp) {
   const moving = sp > 0 && chase(m, sp, dt);
   if (moving) steps(m, K, dt, m.state === 'hunt' ? 1.6 : 0.8, K.stalker ? 8 : 18, K.stalker ? 0.35 : 0.55);
   if (m.state === 'wander' && !moving) wanderTo(m, K.water ? 6 : 10);
+  if (m.state === 'hunt' && K.lantern) { m.hold = (m.hold ?? 2.5) - dt; if (m.hold <= 0) { m.state = 'wander'; m.hold = 2.5; } }
   if (m.state === 'hunt' && (Math.hypot(m.tx - m.x, m.ty - m.y) < 10 || !moving)) {
-    if (K.hound) {   // the scent: the freshest of your footsteps near it
+    if (K.hound && !(m.distract > 0)) {   // the scent: the freshest of your footsteps near it
       const s = trail.filter((p) => T0 - p.t < 25 && Math.hypot(p.x - m.x, p.y - m.y) < T * 5).sort((a, b) => b.t - a.t)[0];
       if (s && (s.x !== m.tx || s.y !== m.ty) && Math.hypot(s.x - m.x, s.y - m.y) > 10) { m.tx = s.x; m.ty = s.y; m.path = null; m.idle = 0; return; }
     }
@@ -391,6 +431,7 @@ function levelDone() {
 // the card before a floor: its mood, who is caged here, and the new things
 function floorCard(i) {
   const f = floorAt(i), lines = [L(f.card)];
+  if (i === 0) lines.push(tr('\n空白鍵跳躍。站上木箱，地上的東西就碰不到你。', '\nSpace jumps. Up on a crate, things on the ground cannot reach you.'));
   if (f.cage) lines.push(tr(`\n${L(FRIENDS[f.cage.friend].name)}被關在這一層的某處。`, `\n${L(FRIENDS[f.cage.friend].name)} is locked up somewhere on this floor.`));
   if (f.intro.length) lines.push(tr('\n新的東西：\n', '\nNew things:\n') + f.intro.map((k) => `${L(MONSTERS[k].name)}${tr('——', ' - ')}${L(MONSTERS[k].desc)}`).join('\n'));
   lines.push(tr(`\n這一層有 ${f.keysN} 把鑰匙。` + (f.cage ? `籠子要 ${f.cage.cost} 把，` : '') + `出口要 ${f.exitCost} 把。`,

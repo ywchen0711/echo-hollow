@@ -4,7 +4,7 @@
 // floors a new friend sits caged behind a lock of keys; the obstacles before the cage need friends you already have,
 // the one after it needs the new friend. Keys lie at dead ends (some behind obstacles of their own); some open the
 // cage, the rest the exit. Every floor is checked to be possible by playing it out (solve()).
-import { FRIENDS, INTRO } from './cast.js?v=5';
+import { FRIENDS, INTRO, MONSTER_KEYS } from './cast.js?v=6';
 
 const pair = (zh, en) => ({ zh, en });
 const NAMES = [pair('入口', 'The Way In'), pair('骨堂', 'The Ossuary'), pair('井底', 'The Well'), pair('無聲之間', 'The Quiet Rooms'), pair('鐘塔下', 'Under the Bell'),
@@ -126,7 +126,17 @@ function tryLevel(n, d, seed, owned, fresh) {
     if ((px !== x || py !== y) && g[py][px] === '.' && nbs(px, py) === 2) g[py][px] = tileOf(pick(from));
   };
   for (let k = 0; k < cageCost; k++) { const e = takeEnd((r) => r <= cageR); if (!e) return null; g[e[1]][e[0]] = 'k'; guard(e[0], e[1], owned); }
-  for (let k = 0; k < exitCost; k++) { const e = takeEnd((r) => r >= 0) || null; if (!e) return null; g[e[1]][e[0]] = 'k'; guard(e[0], e[1], later); }
+  // crates to climb in the rooms: a low one (h) to jump on, a high one (H) beside it, a key on top of some (j)
+  let high = 0;
+  for (const r of rooms) {
+    if (R() > 0.75) continue;
+    const cand = []; for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x < r.x1; x++) if (g[y][x] === '.' && g[y][x + 1] === '.' && !(y === ey && (x === ex || x + 1 === ex))) cand.push([x, y]);
+    if (!cand.length) continue;
+    const [x, y] = pick(cand), top = high < 2 && R() < 0.6 ? 'j' : 'H';
+    g[y][x] = 'h'; g[y][x + 1] = top; if (top === 'j') high++;
+    if (y + 1 <= r.y1 && g[y + 1][x] === '.' && R() < 0.5) g[y + 1][x] = 'h';
+  }
+  for (let k = 0; k < exitCost - high; k++) { const e = takeEnd((r) => r >= 0) || null; if (!e) return null; g[e[1]][e[0]] = 'k'; guard(e[0], e[1], later); }
   // water, rotten boards, graves in the rooms
   for (const r of rooms) {
     if (R() < 0.4) for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (g[y][x] === '.' && R() < 0.8) g[y][x] = '~';
@@ -150,7 +160,7 @@ function tryLevel(n, d, seed, owned, fresh) {
       if (!w.length) { const r = rooms.find((r) => dist[r.y0 * W + r.x0] > 9); if (!r) continue; for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (g[y][x] === '.') { g[y][x] = '~'; w.push([x, y]); } }
       if (!w.length) continue; const [x, y] = pick(w); g[y][x] = 'A'; continue;
     }
-    const i = free.findIndex(([x, y]) => g[y][x] !== 'A' && 'MWTHLRCAPXIGZBU'.indexOf(g[y][x]) < 0 && (k !== 'R' || run(x, y) >= 4) && (k !== 'G' || nbs(x, y) === 2));
+    const i = free.findIndex(([x, y]) => g[y][x] !== 'A' && MONSTER_KEYS.indexOf(g[y][x]) < 0 && (k !== 'R' || run(x, y) >= 4) && (k !== 'G' || nbs(x, y) === 2));
     if (i < 0) continue; const [x, y] = free.splice(i, 1)[0]; g[y][x] = k;
   }
   const map = g.map((r) => r.join(''));
@@ -162,12 +172,12 @@ function tryLevel(n, d, seed, owned, fresh) {
 // in reach with every key found
 export function solve(map, owned, cage, need) {
   const H = map.length, W = map[0].length, powers = new Set(owned.map((f) => FRIENDS[f].tile));
-  let sx = 0, sy = 0, keysTotal = 0; map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'S') { sx = x; sy = y; } if (c === 'k') keysTotal++; }));
+  let sx = 0, sy = 0, keysTotal = 0; map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'S') { sx = x; sy = y; } if (c === 'k' || c === 'j') keysTotal++; }));
   let held = 0, got = new Set(), freed = !cage;
   for (let round = 0; round < 20; round++) {
     const d = bfs(map, sx, sy, (x, y) => { const c = map[y][x]; return c !== 'c' && c !== 'o' && (OBST.indexOf(c) < 0 || powers.has(c)); });
     let changed = false;
-    map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'k' && d[y * W + x] >= 0 && !got.has(y * W + x)) { got.add(y * W + x); held++; changed = true; } }));
+    map.forEach((r, y) => [...r].forEach((c, x) => { if ((c === 'k' || c === 'j') && d[y * W + x] >= 0 && !got.has(y * W + x)) { got.add(y * W + x); held++; changed = true; } }));
     if (!freed && DIRS.some(([dx, dy]) => d[(cage.y + dy) * W + cage.x + dx] >= 0) && held >= cage.cost) { freed = true; held -= cage.cost; powers.add(FRIENDS[cage.friend].tile); changed = true; }
     if (!changed) {
       let ex = -1; map.forEach((r, y) => { const x = r.indexOf('E'); if (x >= 0) ex = y * W + x; });

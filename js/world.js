@@ -1,12 +1,13 @@
 // A floor as a grid of 32-unit tiles: what is solid, what is water, where things start.
 export const T = 32;
 // 0 floor, 1 wall, 2 water, 3 exit, 4 door, 5 rotten boards, 6 a grave or pillar, 7 rubble, 8 thorns, 9 iron bars,
-// 10 a seal, 11 a chasm, 12 deep water, 13 a cage
-const CODE = { '#': 1, ' ': 1, '~': 2, E: 3, D: 4, g: 5, o: 6, r: 7, v: 8, b: 9, q: 10, x: 11, w: 12, c: 13 };
+// 10 a seal, 11 a chasm, 12 deep water, 13 a cage, 14 a low crate, 15 a high crate (both stood on, after a jump)
+const CODE = { '#': 1, ' ': 1, '~': 2, E: 3, D: 4, g: 5, o: 6, r: 7, v: 8, b: 9, q: 10, x: 11, w: 12, c: 13, h: 14, H: 15, j: 15 };
 export const TILE_CODE = { r: 7, v: 8, b: 9, q: 10, x: 11, w: 12 };
+export const HEIGHT = new Float32Array(16); HEIGHT[14] = 0.5; HEIGHT[15] = 1.0;   // how high you stand on it, in tiles
 // what stops sound (and stones): everything standing up
 export const SOLID = new Uint8Array(16); for (const c of [1, 4, 6, 7, 8, 9, 10, 13]) SOLID[c] = 1;
-const MONSTER = 'MWTHLRCAPXIGZBU';
+const MONSTER = 'MWKHTRLACXPGIBZU';
 
 export class World {
   constructor(lv) {
@@ -20,7 +21,7 @@ export class World {
       this.cells[i] = CODE[c] || 0;
       if (c === 'S') this.start = at;
       if (MONSTER.includes(c)) { this.monsters.push({ kind: c, ...at }); if (c === 'A') this.cells[i] = 2; }
-      if (c === 'k') this.keys.push({ ...at, got: false });
+      if (c === 'k' || c === 'j') this.keys.push({ ...at, got: false, z: c === 'j' ? 1 : 0 });
       if (c === 'n') this.notes.push({ ...at, seen: false });
       if (c === 'E') this.exits.push(at);
       if (c === 'c') this.cages.push({ ...at, i });
@@ -29,6 +30,7 @@ export class World {
   }
   idx(x, y) { const cx = Math.floor(x / T), cy = Math.floor(y / T); return cx < 0 || cy < 0 || cx >= this.w || cy >= this.h ? -1 : cy * this.w + cx; }
   cell(x, y) { const i = this.idx(x, y); return i < 0 ? 1 : this.cells[i]; }
+  height(x, y) { return HEIGHT[this.cell(x, y)]; }
   solid(x, y) { return SOLID[this.cell(x, y)] === 1; }
   open(i) { this.cells[i] = 0; }
   // move a round body by (dx, dy), sliding along walls; pass(cell) says where it may stand

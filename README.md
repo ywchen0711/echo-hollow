@@ -16,16 +16,23 @@ locked in, and the exit. Each friend you free follows you and gets you past one 
 | 燕兒 | carries you over chasms | 深淵 chasms |
 | 阿漁 | swims you through deep water (with splashing) | 深水 deep water |
 
-Fifteen kinds of thing hunt you, two new ones a floor: sleeping giants, wandering ghouls, a skull ghost that never
-stops following, a blind hound that tracks your scent, a screaming vampire that wakes the rest, a deaf warden on
-patrol, a charging demon, the drowned in the water, packs of wisps, a dropper hanging overhead, a mimic that makes
-your footsteps elsewhere, a lurking tentacle, a shade that moves only while you are quiet, a brood that lets loose
-crawlers, and a burrower that digs through the walls.
+Sixteen kinds of thing hunt you, two new ones a floor. Most are slower than you, and some glow, so you can watch
+them coming: the sleeping giant, the ghoul, the warden on patrol, the brood, the burrower digging through walls, and
+the lantern bearer, who is deaf but sees - step into its light and it calls everything near. Others are fast, and
+each has a weakness: the blind hound will not enter water or climb, and a thrown stone distracts it; the charger is
+dazed when it runs into a wall; the dropper lands on its back, and you can jump on it; wisps burst when you clap
+close by; the brood's crawlers can be stamped flat and drown in water. And some just wait: the skull wraith that
+never stops following, the screamer, the drowned, the lurker, the mimic that makes your footsteps elsewhere, and the
+shade that creeps closer only while you are quiet.
+
+Rooms have crates to climb: jump onto a low one, then a high one. Things on the ground cannot reach you up there,
+and some keys are kept on top.
 
 - **Look** (click the view, then the mouse; arrows turn; drag on a phone) and **walk** (WASD, or the stick on a phone): every step echoes. In water the echo is blue and loud; on rotten
   boards it creaks.
 - **Hold your breath** (Shift, or 屏息): slow, quiet steps.
-- **Clap** (Space, or 拍手): lights a whole corridor, and tells everything near where you are.
+- **Jump** (Space, or 跳): onto crates, and onto things small enough to crush.
+- **Clap** (Q or right click, or 拍手): lights a whole corridor, and tells everything near where you are.
 - **Throw a stone** (click / E, or 丟石): a loud sound somewhere else, to call the things away.
 - Walk into an obstacle or a cage and your friends do the rest. Red echoes are theirs; gold echoes mark the exit,
   keys and cages.

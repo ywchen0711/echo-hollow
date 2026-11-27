@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { T } from './world.js?v=5';
-import { COL } from './echo.js?v=5';
-import { MONSTERS } from './cast.js?v=5';
+import { T, HEIGHT } from './world.js?v=6';
+import { COL } from './echo.js?v=6';
+import { MONSTERS } from './cast.js?v=6';
 
 const WALL_H = 1.8, EYE = 0.72, RAY_Y = 0.12, MAX_RAYS = 4000, MAX_MARKS = 3000;
 const PROPS = ['grave/gravestone-cross.glb', 'grave/gravestone-round.glb', 'grave/pillar-obelisk.glb', 'grave/urn-round.glb', 'dungeon/column.glb',
@@ -107,6 +107,12 @@ export class Scene3D {
     tile(5, 0.015, this.mat({ color: 0x5a4030 }));
     tile(3, 0.02, this.mat({ color: 0xc9a45a }, 0.08));
     tile(12, 0.025, this.mat({ color: 0x0c1e30 }));
+    // crates to climb: low and high
+    for (const [code, h, col] of [[14, 0.5, 0x6e5a44], [15, 1.0, 0x5e4c3a]]) {
+      const list = []; for (let i = 0; i < c.length; i++) if (c[i] === code) list.push(i); if (!list.length) continue;
+      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.96, h, 0.96), this.mat({ map: wallTex, color: col }), list.length), q = new THREE.Matrix4();
+      list.forEach((i, k) => im.setMatrixAt(k, q.makeTranslation((i % W) + 0.5, h / 2, Math.floor(i / W) + 0.5))); S.add(im);
+    }
     tile(11, 0.03, new THREE.MeshBasicMaterial({ color: 0x000000 }));   // a chasm: no floor at all
     // the obstacles, one object per tile so a friend can clear it
     this.tileObjs = new Map();
@@ -149,7 +155,7 @@ export class Scene3D {
     for (let i = 0; i < c.length; i++) if (c[i] === 6) { seed = (seed * 16807) % 2147483647; const p = await this.make(PROPS[seed % PROPS.length], 0.8 + (seed % 5) * 0.12); if (p) { p.position.set((i % W) + 0.5, 0, Math.floor(i / W) + 0.5); p.rotation.y = (seed % 8) * 0.8; S.add(p); } }
     // keys glint a little on their own
     this.keyObjs = [];
-    for (const k of keys) { const o = await this.make('dungeon/key.glb', 0.35, 0.25); if (o) { o.position.set(k.x / T, 0.35, k.y / T); S.add(o); this.keyObjs.push([k, o]); } }
+    for (const k of keys) { const o = await this.make('dungeon/key.glb', 0.35, 0.25); if (o) { o.position.set(k.x / T, 0.35 + (k.z || 0), k.y / T); S.add(o); this.keyObjs.push([k, o]); } }
     // the player and the things
     await Promise.all(things.map((m) => this.addThing(m)));
     this.load(MONSTERS.b.file);
@@ -170,7 +176,12 @@ export class Scene3D {
     // stones in flight
     this.stoneObjs = [];
   }
-  async addThing(m) { const K = MONSTERS[m.kind]; m.obj = await this.make(K.file, K.h * (m.scale || 1), 0, K.tint ?? null); if (m.obj && !m.gone) this.scene.add(m.obj); }
+  async addThing(m) {
+    const K = MONSTERS[m.kind]; m.obj = await this.make(K.file, K.h * (m.scale || 1), K.glow || 0, K.tint ?? null);
+    if (m.obj && K.lantern) { const l = await this.make('grave/lantern-candle.glb', 0.32, 1.3); if (l) { l.position.set(0.28, 0.42, 0.22); m.obj.add(l); } }
+    if (m.obj && !m.gone) this.scene.add(m.obj);
+  }
+  hAt(x, z) { const W = this.world.w, cx = Math.floor(x), cz = Math.floor(z); return cx < 0 || cz < 0 || cx >= W || cz >= this.world.h ? 0 : HEIGHT[this.world.cells[cz * W + cx]]; }
   removeThing(m) { m.gone = true; if (m.obj) this.scene.remove(m.obj); }
   clearTile(i) { const o = this.tileObjs.get(i); if (o) { this.scene.remove(o); this.tileObjs.delete(i); } }
   // a cage opens: the bars go, the friend inside joins the line behind you
@@ -181,19 +192,20 @@ export class Scene3D {
   draw(dt, st) {
     const { P, things, echoes, stones, face } = st, w = this.world;
     (st.followers || []).forEach((f, i) => { const o = this.partyObjs[i]; if (!o) return;
-      const dx = f.x / T - o.position.x, dz = f.y / T - o.position.z; o.position.set(f.x / T, 0, f.y / T);
+      const dx = f.x / T - o.position.x, dz = f.y / T - o.position.z; o.position.set(f.x / T, this.hAt(f.x / T, f.y / T), f.y / T);
       if (Math.abs(dx) + Math.abs(dz) > 0.002) o.rotation.y = Math.atan2(dx, dz);
       this.play(o, Math.abs(dx) + Math.abs(dz) > 0.002 ? 'walk' : 'idle'); o.userData.mixer.update(dt); });
     for (const c of this.cageObjs) if (c.friend && !this.partyObjs.includes(c.friend)) c.friend.userData.mixer.update(dt);
     for (const m of things) {
       const o = m.obj; if (!o) continue; const K = MONSTERS[m.kind];
       const dx = m.x - (m.px ?? m.x), dy = m.y - (m.py ?? m.y); m.px = m.x; m.py = m.y;
-      o.position.set(m.x / T, (m.fy ?? K.float ?? 0) + (K.float ? Math.sin(performance.now() / 400 + m.x) * 0.06 : 0), m.y / T);
+      o.position.set(m.x / T, (m.fy ?? K.float ?? 0) + (K.float ? Math.sin(performance.now() / 400 + m.x) * 0.06 + this.hAt(m.x / T, m.y / T) : 0), m.y / T);
+      if (m.flip) { o.rotation.z = Math.PI; o.position.y += K.h; } else o.rotation.z = 0;
       if (Math.abs(dx) + Math.abs(dy) > 0.01) o.rotation.y = Math.atan2(dx, dy);
       const sp = Math.hypot(dx, dy) / Math.max(dt, 1e-3);
       this.play(o, sp > 60 ? 'run' : sp > 5 ? 'walk' : 'idle'); o.userData.mixer.update(dt);
       // a glimpse: for a moment it shows itself in the dark
-      const gl = Math.max(0, m.glow || 0); for (const u of o.userData.selfs) u.value = gl; if (m.glow > 0) m.glow -= dt * 1.5;
+      const gl = Math.max(K.glow || 0, m.glow || 0, m.lit || 0); for (const u of o.userData.selfs) u.value = gl; if (m.glow > 0) m.glow -= dt * 1.5;
     }
     for (const [k, o] of this.keyObjs) { o.visible = !k.got; o.rotation.y += dt * 1.5; }
     // echoes
@@ -202,10 +214,10 @@ export class Scene3D {
       if (n >= MAX_RAYS * 2) break;
       const [cr, cg, cb] = COL[r.col], a = Math.min(1, r.e) * 0.9, h = r.hist;
       for (let i = 0; i + 3 < h.length && n < MAX_RAYS * 2; i += 2) {
-        const o = n * 6; this.rayPos.set([h[i] / T, RAY_Y, h[i + 1] / T, h[i + 2] / T, RAY_Y, h[i + 3] / T], o);
+        const o = n * 6, ax = h[i] / T, az = h[i + 1] / T, bx = h[i + 2] / T, bz = h[i + 3] / T; this.rayPos.set([ax, RAY_Y + this.hAt(ax, az), az, bx, RAY_Y + this.hAt(bx, bz), bz], o);
         const f = a * (0.35 + 0.65 * (i + 2) / h.length); this.rayCol.set([cr / 255 * f, cg / 255 * f, cb / 255 * f, cr / 255 * f, cg / 255 * f, cb / 255 * f], o); n++;
       }
-      this.headPos.set([r.x / T, RAY_Y, r.y / T], hn * 3); this.headCol.set([cr / 255 * a * 0.6, cg / 255 * a * 0.6, cb / 255 * a * 0.6], hn * 3); hn++;
+      this.headPos.set([r.x / T, RAY_Y + this.hAt(r.x / T, r.y / T), r.y / T], hn * 3); this.headCol.set([cr / 255 * a * 0.6, cg / 255 * a * 0.6, cb / 255 * a * 0.6], hn * 3); hn++;
     }
     this.rayGeo.setDrawRange(0, n * 2); this.rayGeo.attributes.position.needsUpdate = true; this.rayGeo.attributes.color.needsUpdate = true;
     this.headGeo.setDrawRange(0, hn); this.headGeo.attributes.position.needsUpdate = true; this.headGeo.attributes.color.needsUpdate = true;
@@ -223,7 +235,7 @@ export class Scene3D {
     this.u.uPlayer.value.set(P.x / T, P.y / T);
     this.bob = (this.bob || 0) + (P.moving ? dt * (P.sneak ? 5 : 8) : 0);
     const sh = this.camShake > 0 ? (Math.random() - 0.5) * this.camShake * 0.12 : 0; this.camShake = Math.max(0, this.camShake - dt);
-    const eye = (P.dead ? EYE * 0.6 : P.sneak ? EYE * 0.8 : EYE) + (P.moving ? Math.sin(this.bob) * 0.025 : 0);
+    const eye = (P.dead ? EYE * 0.6 : P.sneak ? EYE * 0.8 : EYE) + (P.z || 0) + (P.moving && !(P.vz) ? Math.sin(this.bob) * 0.025 : 0);
     this.camera.position.set(P.x / T + sh, eye + sh * 0.5, P.y / T + sh);
     this.camera.rotation.set(st.pitch || 0, -(st.yaw || 0) - Math.PI / 2, (P.dead ? 0.25 : 0) + sh * 0.3);
     // the jump scare: its face, right in yours
